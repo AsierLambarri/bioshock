@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "Unified Fedora-KDE Breeze Notifications and Calendar Plasmoid with a configurable 65/35 side-by-side layout",
+        "Icon": "preferences-system-time",
+        "Id": "org.asier.bioshock.datetime",
+        "License": "MIT",
+        "Name": "Bioshock Notifications & Calendar",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
