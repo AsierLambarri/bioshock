@@ -1,0 +1,21 @@
+# Local overrides (never commit personal/machine tweaks)
+bioshock.local.conf
+*.local
+
+# Private backups & dumps
+backups/
+*.bak
+*.orig
+
+# Secrets, keys, tokens
+*.key
+*.pem
+*.der
+*.secret
+.env
+.env.*
+
+# Editor / OS junk
+.DS_Store
+*~
+*.swp
