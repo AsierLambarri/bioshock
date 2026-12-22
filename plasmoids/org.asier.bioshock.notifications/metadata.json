@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Minimal KDE Breeze notification indicator and history popup with configurable icon style",
+        "Icon": "notifications",
+        "Id": "org.asier.bioshock.notifications",
+        "License": "MIT",
+        "Name": "Bioshock Notifications",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
