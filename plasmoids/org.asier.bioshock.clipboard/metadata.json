@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Compact Fedora-KDE Breeze clipboard history menu powered by Klipper",
+        "Icon": "klipper-symbolic",
+        "Id": "org.asier.bioshock.clipboard",
+        "License": "MIT",
+        "Name": "Bioshock Clipboard",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
