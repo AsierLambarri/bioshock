@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="enabled" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="topGap" type="Int">
+      <default>4</default>
+    </entry>
+    <entry name="bottomGap" type="Int">
+      <default>8</default>
+    </entry>
+    <entry name="sideGap" type="Int">
+      <default>8</default>
+    </entry>
+    <entry name="bgOpacityPercent" type="Int">
+      <default>97</default>
+    </entry>
+    <entry name="useTranslucentSvg" type="Bool">
+      <default>false</default>
+    </entry>
+  </group>
+</kcfg>

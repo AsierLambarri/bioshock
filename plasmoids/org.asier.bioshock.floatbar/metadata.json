@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Keeps a docked Always-Visible Plasma 6 panel styled as a permanently floating bar with wallpaper gaps while maximized windows clip cleanly above it",
+        "Icon": "window-pin",
+        "Id": "org.asier.bioshock.floatbar",
+        "License": "MIT",
+        "Name": "Bioshock Permanent Float",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
