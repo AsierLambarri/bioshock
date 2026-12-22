@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Modern Xfce-inspired KDE Plasma 6 virtual desktop pager with max-N sliding window, overflow arrows, darkened active desktop, and miniature window previews",
+        "Icon": "preferences-desktop-virtual",
+        "Id": "org.asier.bioshock.pager",
+        "License": "MIT",
+        "Name": "Bioshock Pager",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
