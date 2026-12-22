@@ -13,6 +13,7 @@ import org.kde.bluezqt as BluezQt
 import org.kde.notificationmanager as NotificationManager
 import org.kde.plasma.private.sessions as Sessions
 import org.kde.plasma.workspace.dbus as DBus
+import org.kde.plasma.plasma5support as Plasma5Support
 
 PlasmoidItem {
     id: root
@@ -280,30 +281,44 @@ PlasmoidItem {
             path: "/org/kde/Solid/PowerManagement/Actions/PowerProfile",
             iface: "org.kde.Solid.PowerManagement.Actions.PowerProfile",
             member: "setProfile",
-            arguments: [DBus.string(nextProfile)]
-        };
-        DBus.SessionBus.asyncCall(
-            pdMsg,
-            () => { powerProfilesDbus.update("ActiveProfile"); },
-            () => {
-                const sysMsg = {
-                    service: "org.freedesktop.UPower.PowerProfiles",
-                    path: "/org/freedesktop/UPower/PowerProfiles",
-                    iface: "org.freedesktop.DBus.Properties",
-                    member: "Set",
-                    arguments: [
-                        DBus.string("org.freedesktop.UPower.PowerProfiles"),
-                        DBus.string("ActiveProfile"),
-                        DBus.variant(DBus.string(nextProfile))
-                    ]
-                };
-                DBus.SystemBus.asyncCall(
-                    sysMsg,
-                    () => { powerProfilesDbus.update("ActiveProfile"); },
-                    () => { powerProfilesDbus.update("ActiveProfile"); }
-                );
+            arguments: [new DBus.string(nextProfile)]
+        } as DBus.dbusMessage;
+
+        function callSystemFallback() {
+            const sysMsg = {
+                service: "org.freedesktop.UPower.PowerProfiles",
+                path: "/org/freedesktop/UPower/PowerProfiles",
+                iface: "org.freedesktop.DBus.Properties",
+                member: "Set",
+                arguments: [
+                    new DBus.string("org.freedesktop.UPower.PowerProfiles"),
+                    new DBus.string("ActiveProfile"),
+                    new DBus.variant(new DBus.string(nextProfile))
+                ]
+            } as DBus.dbusMessage;
+            const sysReply = DBus.SystemBus.asyncCall(sysMsg);
+            if (sysReply) {
+                sysReply.finished.connect(() => {
+                    powerProfilesDbus.update("ActiveProfile");
+                    sysReply.destroy();
+                });
             }
-        );
+        }
+
+        const pdReply = DBus.SessionBus.asyncCall(pdMsg);
+        if (pdReply) {
+            pdReply.finished.connect(() => {
+                const failed = pdReply.isError;
+                pdReply.destroy();
+                if (failed) {
+                    callSystemFallback();
+                } else {
+                    powerProfilesDbus.update("ActiveProfile");
+                }
+            });
+        } else {
+            callSystemFallback();
+        }
     }
 
     // --- Do Not Disturb (syncs live with centre Notifications applet) ---
@@ -326,6 +341,161 @@ PlasmoidItem {
         notifSettings.save();
     }
 
+    // --- GlobalProtect VPN (gp-vpn-cli / gp-vpn-helper from AsierLambarri/gp-vpn) ---
+    readonly property string gpVpnBinDir: "$HOME/.local/share/gp-vpn-kde/bin"
+    readonly property string gpVpnCli: gpVpnBinDir + "/gp-vpn-cli"
+    readonly property string gpVpnHelper: gpVpnBinDir + "/gp-vpn-helper"
+
+    property bool gpVpnInstalled: false
+    property string gpVpnStatus: "disconnected" // "disconnected" | "connecting" | "connected"
+    property string gpVpnProfileName: ""
+    property string gpVpnServer: ""
+    property string gpVpnIp: ""
+    property var gpVpnProfiles: []
+    property string gpVpnActiveProfileId: ""
+    property string gpVpnLastRevision: ""
+    property bool gpVpnBusy: false
+
+    readonly property bool gpVpnConnected: gpVpnStatus === "connected"
+    readonly property bool gpVpnConnecting: gpVpnStatus === "connecting"
+
+    readonly property string gpVpnSubtitle: {
+        if (!gpVpnInstalled) {
+            return "Not installed";
+        }
+        if (gpVpnConnected) {
+            return gpVpnProfileName || gpVpnIp || "Connected";
+        }
+        if (gpVpnConnecting || gpVpnBusy) {
+            return "Connecting…";
+        }
+        if (gpVpnProfiles && gpVpnProfiles.length > 0) {
+            return gpVpnProfileName || gpVpnProfiles[0].name || "Off";
+        }
+        return "Set up…";
+    }
+
+    function isSafeProfileId(val) {
+        return /^[a-zA-Z0-9_-]+$/.test(String(val || ""));
+    }
+
+    function runGpVpnCli(subcmd) {
+        const cmd = "test -x " + gpVpnCli + " && " + gpVpnCli + " " + subcmd;
+        gpVpnRunner.disconnectSource(cmd);
+        gpVpnRunner.connectSource(cmd);
+    }
+
+    function refreshGpVpnStatus() {
+        runGpVpnCli("status");
+    }
+
+    function launchGpVpnHelper(tab) {
+        root.expanded = false;
+        const safeTab = (tab === "logs") ? "logs" : "profiles";
+        const cmd = "nohup " + gpVpnHelper + " --tab " + safeTab + " >/dev/null 2>&1 &";
+        gpVpnHelperRunner.disconnectSource(cmd);
+        gpVpnHelperRunner.connectSource(cmd);
+    }
+
+    function toggleGpVpn() {
+        if (gpVpnBusy) {
+            return;
+        }
+        if (gpVpnConnected || gpVpnConnecting) {
+            gpVpnBusy = true;
+            runGpVpnCli("disconnect");
+            return;
+        }
+        const target = gpVpnActiveProfileId || (gpVpnProfiles.length > 0 ? gpVpnProfiles[0].id : "");
+        if (!target || !isSafeProfileId(target)) {
+            launchGpVpnHelper("profiles");
+            return;
+        }
+        gpVpnBusy = true;
+        gpVpnStatus = "connecting";
+        runGpVpnCli("connect " + target);
+    }
+
+    Plasma5Support.DataSource {
+        id: gpVpnRunner
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName);
+            const stdout = (data["stdout"] || "").trim();
+            const isAction = (sourceName.indexOf(" connect") !== -1 || sourceName.indexOf(" disconnect") !== -1);
+            if (isAction) {
+                root.gpVpnBusy = false;
+            }
+            if (!stdout) {
+                if (sourceName.indexOf(" status") !== -1) {
+                    root.gpVpnInstalled = false;
+                    root.gpVpnStatus = "disconnected";
+                } else if (isAction) {
+                    root.refreshGpVpnStatus();
+                }
+                return;
+            }
+            try {
+                const parsed = JSON.parse(stdout);
+                root.gpVpnInstalled = true;
+                if (sourceName.indexOf(" revision") !== -1) {
+                    if (parsed.ok && parsed.revision && parsed.revision !== root.gpVpnLastRevision) {
+                        root.gpVpnLastRevision = parsed.revision;
+                        root.refreshGpVpnStatus();
+                    }
+                    return;
+                }
+                if (!parsed.ok) {
+                    if (isAction) {
+                        root.refreshGpVpnStatus();
+                    }
+                    return;
+                }
+                root.gpVpnStatus = parsed.status || "disconnected";
+                root.gpVpnProfileName = parsed.profileName || "";
+                root.gpVpnServer = parsed.server || "";
+                root.gpVpnIp = parsed.vpnIp || "";
+                root.gpVpnProfiles = parsed.profiles || [];
+                root.gpVpnActiveProfileId = parsed.activeProfileId || "";
+                root.gpVpnLastRevision = parsed.revision || root.gpVpnLastRevision;
+            } catch (e) {
+                if (isAction) {
+                    root.refreshGpVpnStatus();
+                }
+            }
+        }
+    }
+
+    Plasma5Support.DataSource {
+        id: gpVpnHelperRunner
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName) { disconnectSource(sourceName); }
+    }
+
+    // Fast polling while popup is open or connecting; gentle background revision check
+    // so the bar Wi-Fi icon turns blue/normal even if VPN toggles externally.
+    Timer {
+        interval: (root.expanded || root.gpVpnConnecting) ? 2000 : 10000
+        repeat: true
+        running: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
+        onTriggered: root.runGpVpnCli("revision")
+    }
+
+    onExpandedChanged: {
+        if (expanded && Plasmoid.configuration.showGpVpn !== false) {
+            refreshGpVpnStatus();
+        }
+    }
+
+    Component.onCompleted: {
+        if (Plasmoid.configuration.showGpVpn !== false) {
+            refreshGpVpnStatus();
+        }
+    }
+
     // --- Session (Lock / Power prompt) ---
     Sessions.SessionManagement {
         id: sessionMgmt
@@ -340,6 +510,11 @@ PlasmoidItem {
     toolTipSubText: {
         const parts = [];
         parts.push(airplaneMode ? "Airplane Mode" : ("Wi-Fi: " + wifiSubtitle));
+        if (gpVpnConnected) {
+            parts.push("VPN: " + (gpVpnProfileName || gpVpnServer || "Connected"));
+        } else if (gpVpnConnecting) {
+            parts.push("VPN: Connecting…");
+        }
         parts.push(audioMuted ? "Volume: Muted" : ("Volume: " + volumePercent + "%"));
         if (hasBattery) {
             parts.push("Battery: " + batteryPercent + "% (" + batteryStatusText + ")");
@@ -389,11 +564,14 @@ PlasmoidItem {
             anchors.centerIn: parent
             spacing: compactRoot.pillSpacing
 
-            // 1. Wi-Fi / Network
+            // 1. Wi-Fi / Network (turns Fedora-KDE blue when GlobalProtect VPN is active)
             Kirigami.Icon {
                 source: root.networkBarIconName
                 isMask: true
-                color: Kirigami.Theme.textColor
+                color: root.gpVpnConnected
+                    ? Kirigami.Theme.highlightColor
+                    : Kirigami.Theme.textColor
+                opacity: root.gpVpnConnecting ? 0.65 : 1.0
                 implicitWidth: compactRoot.barIconSize
                 implicitHeight: compactRoot.barIconSize
                 Layout.alignment: Qt.AlignVCenter
@@ -418,10 +596,12 @@ PlasmoidItem {
 
                 Kirigami.Icon {
                     source: root.batteryIconName
-                    isMask: true
+                    // Keep isMask off normally so Breeze's ColorScheme-PositiveText
+                    // renders the exact green charger plug when charging/plugged in.
+                    isMask: root.batteryLow
                     color: root.batteryLow
                         ? Kirigami.Theme.negativeTextColor
-                        : Kirigami.Theme.textColor
+                        : "transparent"
                     implicitWidth: compactRoot.barIconSize
                     implicitHeight: compactRoot.barIconSize
                     Layout.alignment: Qt.AlignVCenter
@@ -760,6 +940,19 @@ PlasmoidItem {
                     }
 
                     QuickToggleTile {
+                        visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
+                        iconName: "security-high-symbolic"
+                        title: "GP VPN"
+                        subtitle: root.gpVpnSubtitle
+                        active: root.gpVpnConnected || root.gpVpnConnecting
+                        available: !root.gpVpnBusy
+                        hasArrow: true
+                        arrowTooltip: "GlobalProtect VPN Profiles"
+                        onToggled: root.toggleGpVpn()
+                        onArrowClicked: root.launchGpVpnHelper("profiles")
+                    }
+
+                    QuickToggleTile {
                         visible: Plasmoid.configuration.showBluetooth !== false
                         iconName: root.bluetoothActive
                             ? "network-bluetooth-activated-symbolic"
@@ -806,6 +999,7 @@ PlasmoidItem {
 
                     QuickToggleTile {
                         visible: Plasmoid.configuration.showDoNotDisturb !== false
+                        Layout.columnSpan: (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled) ? 2 : 1
                         iconName: root.dndActive ? "notifications-disabled" : "notifications"
                         title: "Do Not Disturb"
                         subtitle: root.dndActive ? "Silenced" : "Off"
@@ -835,6 +1029,19 @@ PlasmoidItem {
                         arrowTooltip: "Network Settings"
                         onToggled: nmHandler.enableWireless(!nmEnabled.wirelessEnabled)
                         onArrowClicked: root.openKcm("kcm_networkmanagement")
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
+                        iconName: "security-high-symbolic"
+                        title: "GP VPN"
+                        subtitle: root.gpVpnSubtitle
+                        active: root.gpVpnConnected || root.gpVpnConnecting
+                        available: !root.gpVpnBusy
+                        hasArrow: true
+                        arrowTooltip: "GlobalProtect VPN Profiles"
+                        onToggled: root.toggleGpVpn()
+                        onArrowClicked: root.launchGpVpnHelper("profiles")
                     }
 
                     QuickToggleRow {

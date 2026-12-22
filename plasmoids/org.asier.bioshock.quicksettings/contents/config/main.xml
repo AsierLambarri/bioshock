@@ -23,6 +23,9 @@
     <entry name="showWifi" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="showGpVpn" type="Bool">
+      <default>true</default>
+    </entry>
     <entry name="showBluetooth" type="Bool">
       <default>true</default>
     </entry>
