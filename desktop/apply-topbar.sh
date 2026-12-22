@@ -39,6 +39,10 @@ validate_bool "TOP_BAR_ENABLE_RIGHT" "${TOP_BAR_ENABLE_RIGHT}"
 validate_bool "TOP_BAR_CLOCK_24H" "${TOP_BAR_CLOCK_24H}"
 validate_bool "TOP_BAR_SHOW_APP_TRAY" "${TOP_BAR_SHOW_APP_TRAY}"
 validate_bool "TOP_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT" "${TOP_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT}"
+validate_bool "PAGER_SHOW_WINDOWS" "${PAGER_SHOW_WINDOWS}"
+validate_bool "PAGER_SHOW_NUMBERS" "${PAGER_SHOW_NUMBERS}"
+validate_bool "PAGER_SHOW_ADD_BUTTON" "${PAGER_SHOW_ADD_BUTTON}"
+validate_bool "PAGER_SCROLL_SWITCHES" "${PAGER_SCROLL_SWITCHES}"
 
 # Detect whether any custom Bioshock Plasmoids are already installed (if so,
 # plasmashell caches old QML in memory until restarted).
@@ -53,7 +57,7 @@ for pkg_dir in "${REPO_ROOT}/plasmoids"/org.asier.bioshock.*; do
 done
 
 # Install / upgrade all Bioshock Plasmoids before placing them on the panel
-if [ "${TOP_BAR_ENABLE_CENTER}" = "true" ] || [ "${TOP_BAR_ENABLE_RIGHT}" = "true" ]; then
+if [ "${TOP_BAR_ENABLE_LEFT}" = "true" ] || [ "${TOP_BAR_ENABLE_CENTER}" = "true" ] || [ "${TOP_BAR_ENABLE_RIGHT}" = "true" ]; then
   bash "${REPO_ROOT}/plasmoids/install-plasmoids.sh"
 fi
 
@@ -110,6 +114,16 @@ var enableLeft = ${TOP_BAR_ENABLE_LEFT};
 var enableCenter = ${TOP_BAR_ENABLE_CENTER};
 var enableRight = ${TOP_BAR_ENABLE_RIGHT};
 
+var menuPlugin = "${TOP_BAR_MENU_PLUGIN}";
+var menuIcon = "${TOP_BAR_MENU_ICON}";
+var pagerMaxVisible = ${PAGER_MAX_VISIBLE};
+var pagerShowWindows = ${PAGER_SHOW_WINDOWS};
+var pagerShowNumbers = ${PAGER_SHOW_NUMBERS};
+var pagerShowAddButton = ${PAGER_SHOW_ADD_BUTTON};
+var pagerActiveDarken = ${PAGER_ACTIVE_DARKEN};
+var pagerBoxSpacing = ${PAGER_BOX_SPACING};
+var pagerScrollSwitches = ${PAGER_SCROLL_SWITCHES};
+
 var clockDateFormat = "${TOP_BAR_CLOCK_DATE_FORMAT}";
 var clock24hMode = ${CLOCK_24H_MODE};
 var clockFirstDay = ${TOP_BAR_CLOCK_FIRST_DAY_OF_WEEK};
@@ -153,9 +167,28 @@ if (targetLengthMode === "custom") {
     panel.offset = targetOffset;
 }
 
-// --- Left Zone (reserved for next stage: Fedora menu + custom pager) ---
+// --- Left Zone: Fedora ArcMenu-style Applications Menu + Bioshock Pager ---
 if (enableLeft) {
-    // Populated in Stage 2
+    var appMenu = panel.addWidget(menuPlugin);
+    if (appMenu) {
+        appMenu.currentConfigGroup = ["General"];
+        appMenu.writeConfig("icon", menuIcon);
+        appMenu.writeConfig("useCustomButtonImage", false);
+        appMenu.reloadConfig();
+    }
+
+    var pager = panel.addWidget("org.asier.bioshock.pager");
+    if (pager) {
+        pager.currentConfigGroup = ["General"];
+        pager.writeConfig("maxVisibleDesktops", pagerMaxVisible);
+        pager.writeConfig("showWindows", pagerShowWindows);
+        pager.writeConfig("showDesktopNumbers", pagerShowNumbers);
+        pager.writeConfig("showAddButton", pagerShowAddButton);
+        pager.writeConfig("activeDarkenPercent", pagerActiveDarken);
+        pager.writeConfig("boxSpacing", pagerBoxSpacing);
+        pager.writeConfig("scrollSwitchesDesktop", pagerScrollSwitches);
+        pager.reloadConfig();
+    }
 }
 
 // --- Expanding Spacer 1 (true-centers the middle group) ---
