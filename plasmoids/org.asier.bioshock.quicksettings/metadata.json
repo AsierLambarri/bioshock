@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Unified KDE Quick Settings menu (Wi-Fi, Bluetooth, Volume, Brightness, Power Mode, Airplane Mode, Dark Mode, Do Not Disturb)",
+        "Icon": "preferences-system-symbolic",
+        "Id": "org.asier.bioshock.quicksettings",
+        "License": "MIT",
+        "Name": "Bioshock Quick Settings",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}

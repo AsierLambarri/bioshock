@@ -1,0 +1,898 @@
+import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasmoid
+import org.kde.plasma.components as PlasmaComponents
+import org.kde.plasma.extras as PlasmaExtras
+import org.kde.kcmutils as KCM
+import org.kde.plasma.private.volume as PlasmaVolume
+import org.kde.plasma.private.brightnesscontrolplugin as Brightness
+import org.kde.plasma.private.battery as Battery
+import org.kde.plasma.networkmanagement as PlasmaNM
+import org.kde.bluezqt as BluezQt
+import org.kde.notificationmanager as NotificationManager
+import org.kde.plasma.private.sessions as Sessions
+import org.kde.plasma.workspace.dbus as DBus
+
+PlasmoidItem {
+    id: root
+
+    switchWidth: Kirigami.Units.gridUnit * 12
+    switchHeight: Kirigami.Units.gridUnit * 12
+    preferredRepresentation: compactRepresentation
+
+    // --- Audio (PipeWire / PulseAudioQt) ---
+    readonly property var defaultSink: PlasmaVolume.PreferredDevice.sink
+    readonly property int normalVolume: 65536
+    readonly property int volumePercent: defaultSink
+        ? Math.max(0, Math.min(150, Math.round((defaultSink.volume / normalVolume) * 100)))
+        : 0
+    readonly property bool audioMuted: defaultSink ? defaultSink.muted : true
+    readonly property string volumeIconName: {
+        if (audioMuted || volumePercent <= 0) {
+            return "audio-volume-muted-symbolic";
+        }
+        if (volumePercent < 34) {
+            return "audio-volume-low-symbolic";
+        }
+        if (volumePercent < 67) {
+            return "audio-volume-medium-symbolic";
+        }
+        return "audio-volume-high-symbolic";
+    }
+
+    // --- Battery ---
+    Battery.BatteryControlModel {
+        id: batteryModel
+    }
+
+    readonly property bool hasBattery: batteryModel.hasBatteries
+    readonly property int batteryPercent: Math.max(0, Math.min(100, batteryModel.percent))
+    readonly property bool batteryPluggedIn: batteryModel.pluggedIn
+    readonly property bool batteryCharging: batteryModel.state === Battery.BatteryControlModel.Charging
+    readonly property bool batteryLow: hasBattery && !batteryPluggedIn && batteryPercent <= 15
+
+    function paddedBatteryBucket(pct) {
+        const bucket = Math.round(Math.max(0, Math.min(100, pct)) / 10) * 10;
+        if (bucket >= 100) {
+            return "100";
+        }
+        if (bucket === 0) {
+            return "000";
+        }
+        return "0" + String(bucket);
+    }
+
+    readonly property string batteryIconName: {
+        const bucket = paddedBatteryBucket(batteryPercent);
+        if (batteryPluggedIn || batteryCharging) {
+            return "battery-" + bucket + "-charging-symbolic";
+        }
+        return "battery-" + bucket + "-symbolic";
+    }
+
+    function formatRemainingTime(msec) {
+        if (!msec || msec <= 0) {
+            return "";
+        }
+        const totalMin = Math.round(msec / 60000);
+        if (totalMin <= 0) {
+            return "";
+        }
+        const hours = Math.floor(totalMin / 60);
+        const mins = totalMin % 60;
+        if (hours > 0) {
+            return hours + "h " + mins + "m";
+        }
+        return mins + "m";
+    }
+
+    readonly property string batteryStatusText: {
+        if (!hasBattery) {
+            return "AC Power";
+        }
+        const timeStr = formatRemainingTime(batteryModel.smoothedRemainingMsec);
+        if (batteryModel.state === Battery.BatteryControlModel.FullyCharged || (batteryPluggedIn && batteryPercent >= 100)) {
+            return "Fully charged";
+        }
+        if (batteryCharging) {
+            return timeStr.length > 0 ? ("Charging · " + timeStr) : "Charging";
+        }
+        if (batteryPluggedIn) {
+            return "Plugged in";
+        }
+        return timeStr.length > 0 ? (timeStr + " left") : "On battery";
+    }
+
+    // --- Brightness & Dark Mode ---
+    Brightness.ScreenBrightnessControl {
+        id: screenBrightness
+        isSilent: true
+    }
+
+    Brightness.KeyboardBrightnessControl {
+        id: keyboardBrightness
+        isSilent: true
+    }
+
+    // --- Network & Airplane Mode ---
+    PlasmaNM.ConnectionIcon {
+        id: nmIcon
+    }
+
+    PlasmaNM.EnabledConnections {
+        id: nmEnabled
+    }
+
+    PlasmaNM.Handler {
+        id: nmHandler
+    }
+
+    PlasmaNM.NetworkStatus {
+        id: nmStatus
+    }
+
+    readonly property bool airplaneMode: PlasmaNM.Configuration.airplaneModeEnabled
+    readonly property bool wifiActive: nmEnabled.wirelessEnabled && !airplaneMode
+
+    readonly property string networkBarIconName: {
+        if (airplaneMode) {
+            return "network-flightmode-on-symbolic";
+        }
+        if (nmIcon.connectionIcon && nmIcon.connectionIcon.length > 0) {
+            return nmIcon.connectionIcon;
+        }
+        return wifiActive
+            ? "network-wireless-connected-100-symbolic"
+            : "network-wireless-disconnected-symbolic";
+    }
+
+    readonly property string wifiSubtitle: {
+        if (airplaneMode) {
+            return "Airplane mode";
+        }
+        if (!nmEnabled.wirelessEnabled) {
+            return "Off";
+        }
+        const raw = (nmStatus.activeConnections || "").replace(/<[^>]*>/g, "").trim();
+        if (raw.length > 0) {
+            const firstLine = raw.split(/\r?\n/)[0].trim();
+            const cleaned = firstLine.replace(/^Connected to\s+/i, "").trim();
+            if (cleaned.length > 0) {
+                return cleaned;
+            }
+        }
+        return "On";
+    }
+
+    // --- Bluetooth ---
+    readonly property bool bluetoothPresent: BluezQt.Manager.adapters.length > 0 || BluezQt.Manager.usableAdapter !== null
+    readonly property bool bluetoothActive: BluezQt.Manager.bluetoothOperational && !BluezQt.Manager.bluetoothBlocked
+    readonly property string bluetoothSubtitle: {
+        if (!bluetoothPresent) {
+            return "Unavailable";
+        }
+        if (!bluetoothActive) {
+            return "Off";
+        }
+        const connected = BluezQt.Manager.connectedDevices;
+        if (connected && connected.length === 1 && connected[0]) {
+            return connected[0].name || "Connected";
+        }
+        if (connected && connected.length > 1) {
+            return connected.length + " connected";
+        }
+        return "On";
+    }
+
+    function toggleBluetooth() {
+        if (bluetoothActive) {
+            BluezQt.Manager.bluetoothBlocked = true;
+            if (BluezQt.Manager.usableAdapter) {
+                BluezQt.Manager.usableAdapter.powered = false;
+            }
+        } else {
+            BluezQt.Manager.bluetoothBlocked = false;
+            if (BluezQt.Manager.usableAdapter) {
+                BluezQt.Manager.usableAdapter.powered = true;
+            }
+        }
+    }
+
+    // --- Power Profiles (UPower / power-profiles-daemon + PowerDevil) ---
+    property string activePowerProfile: "balanced"
+    property var powerProfileList: ["power-saver", "balanced", "performance"]
+
+    function syncPowerProfilesFromMap() {
+        const props = powerProfilesDbus.properties;
+        if (!props) {
+            return;
+        }
+        const active = props["ActiveProfile"];
+        if (typeof active === "string" && active.length > 0) {
+            root.activePowerProfile = active;
+        }
+        const rawProfiles = props["Profiles"];
+        if (Array.isArray(rawProfiles) && rawProfiles.length > 0) {
+            const parsed = [];
+            for (let i = 0; i < rawProfiles.length; ++i) {
+                const entry = rawProfiles[i];
+                if (entry && typeof entry.Profile === "string") {
+                    parsed.push(entry.Profile);
+                }
+            }
+            if (parsed.length > 0) {
+                root.powerProfileList = parsed;
+            }
+        }
+    }
+
+    DBus.Properties {
+        id: powerProfilesDbus
+        busType: DBus.BusType.System
+        service: "org.freedesktop.UPower.PowerProfiles"
+        path: "/org/freedesktop/UPower/PowerProfiles"
+        iface: "org.freedesktop.UPower.PowerProfiles"
+
+        onRefreshed: root.syncPowerProfilesFromMap()
+        onPropertiesChanged: (interfaceName, changedProperties, invalidatedProperties) => {
+            if (changedProperties && typeof changedProperties.ActiveProfile === "string") {
+                root.activePowerProfile = changedProperties.ActiveProfile;
+            } else {
+                root.syncPowerProfilesFromMap();
+            }
+        }
+    }
+
+    readonly property string powerProfileLabel: {
+        switch (activePowerProfile) {
+        case "power-saver":
+            return "Power Saver";
+        case "performance":
+            return "Performance";
+        default:
+            return "Balanced";
+        }
+    }
+
+    readonly property string powerProfileIcon: {
+        switch (activePowerProfile) {
+        case "power-saver":
+            return "battery-profile-powersave-symbolic";
+        case "performance":
+            return "battery-profile-performance-symbolic";
+        default:
+            return "battery-profile-balanced-symbolic";
+        }
+    }
+
+    function cyclePowerProfile() {
+        const order = powerProfileList.length > 0
+            ? powerProfileList
+            : ["power-saver", "balanced", "performance"];
+        const idx = order.indexOf(activePowerProfile);
+        const nextProfile = order[(idx + 1) % order.length];
+
+        root.activePowerProfile = nextProfile;
+
+        const pdMsg = {
+            service: "org.kde.Solid.PowerManagement",
+            path: "/org/kde/Solid/PowerManagement/Actions/PowerProfile",
+            iface: "org.kde.Solid.PowerManagement.Actions.PowerProfile",
+            member: "setProfile",
+            arguments: [DBus.string(nextProfile)]
+        };
+        DBus.SessionBus.asyncCall(
+            pdMsg,
+            () => { powerProfilesDbus.update("ActiveProfile"); },
+            () => {
+                const sysMsg = {
+                    service: "org.freedesktop.UPower.PowerProfiles",
+                    path: "/org/freedesktop/UPower/PowerProfiles",
+                    iface: "org.freedesktop.DBus.Properties",
+                    member: "Set",
+                    arguments: [
+                        DBus.string("org.freedesktop.UPower.PowerProfiles"),
+                        DBus.string("ActiveProfile"),
+                        DBus.variant(DBus.string(nextProfile))
+                    ]
+                };
+                DBus.SystemBus.asyncCall(
+                    sysMsg,
+                    () => { powerProfilesDbus.update("ActiveProfile"); },
+                    () => { powerProfilesDbus.update("ActiveProfile"); }
+                );
+            }
+        );
+    }
+
+    // --- Do Not Disturb (syncs live with centre Notifications applet) ---
+    NotificationManager.Settings {
+        id: notifSettings
+        live: true
+    }
+
+    readonly property bool dndActive: {
+        const until = notifSettings.notificationsInhibitedUntil;
+        return Boolean(until) && !isNaN(until.getTime()) && until.getTime() > Date.now();
+    }
+
+    function toggleDnd() {
+        if (dndActive) {
+            notifSettings.notificationsInhibitedUntil = new Date(NaN);
+        } else {
+            notifSettings.notificationsInhibitedUntil = new Date(2099, 0, 1, 0, 0, 0);
+        }
+        notifSettings.save();
+    }
+
+    // --- Session (Lock / Power prompt) ---
+    Sessions.SessionManagement {
+        id: sessionMgmt
+    }
+
+    function openKcm(kcmName) {
+        root.expanded = false;
+        KCM.KCMLauncher.openSystemSettings(kcmName);
+    }
+
+    toolTipMainText: "Quick Settings"
+    toolTipSubText: {
+        const parts = [];
+        parts.push(airplaneMode ? "Airplane Mode" : ("Wi-Fi: " + wifiSubtitle));
+        parts.push(audioMuted ? "Volume: Muted" : ("Volume: " + volumePercent + "%"));
+        if (hasBattery) {
+            parts.push("Battery: " + batteryPercent + "% (" + batteryStatusText + ")");
+        }
+        return parts.join("  ·  ");
+    }
+
+    // =========================================================================
+    // Compact Representation (Crisp KDE Breeze top-right status group)
+    // =========================================================================
+    compactRepresentation: Item {
+        id: compactRoot
+
+        readonly property int pillSpacing: Math.max(2, Plasmoid.configuration.iconSpacing || 8)
+        readonly property int configuredIconSize: Math.max(12, Math.min(24, Plasmoid.configuration.barIconSize || 19))
+        readonly property int barIconSize: Math.min(configuredIconSize, Math.max(12, height - 2))
+
+        Layout.minimumWidth: iconRow.implicitWidth + Kirigami.Units.smallSpacing * 3
+        Layout.preferredWidth: Layout.minimumWidth
+        Layout.maximumWidth: Layout.minimumWidth
+        Layout.fillHeight: true
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: 2
+            anchors.bottomMargin: 2
+            radius: Kirigami.Units.cornerRadius
+            color: {
+                if (root.expanded) {
+                    return Qt.alpha(Kirigami.Theme.highlightColor, 0.18);
+                }
+                if (compactMouse.containsMouse) {
+                    return Qt.alpha(Kirigami.Theme.textColor, 0.09);
+                }
+                return "transparent";
+            }
+            border.width: root.expanded ? 1 : 0
+            border.color: Kirigami.Theme.highlightColor
+
+            Behavior on color {
+                ColorAnimation { duration: Kirigami.Units.shortDuration }
+            }
+        }
+
+        RowLayout {
+            id: iconRow
+            anchors.centerIn: parent
+            spacing: compactRoot.pillSpacing
+
+            // 1. Wi-Fi / Network
+            Kirigami.Icon {
+                source: root.networkBarIconName
+                isMask: true
+                color: Kirigami.Theme.textColor
+                implicitWidth: compactRoot.barIconSize
+                implicitHeight: compactRoot.barIconSize
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            // 2. Speakers / Volume
+            Kirigami.Icon {
+                source: root.volumeIconName
+                isMask: true
+                color: Kirigami.Theme.textColor
+                opacity: root.audioMuted ? 0.6 : 1.0
+                implicitWidth: compactRoot.barIconSize
+                implicitHeight: compactRoot.barIconSize
+                Layout.alignment: Qt.AlignVCenter
+            }
+
+            // 3. Battery (+ optional percentage)
+            RowLayout {
+                visible: root.hasBattery
+                spacing: 3
+                Layout.alignment: Qt.AlignVCenter
+
+                Kirigami.Icon {
+                    source: root.batteryIconName
+                    isMask: true
+                    color: root.batteryLow
+                        ? Kirigami.Theme.negativeTextColor
+                        : Kirigami.Theme.textColor
+                    implicitWidth: compactRoot.barIconSize
+                    implicitHeight: compactRoot.barIconSize
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                PlasmaComponents.Label {
+                    visible: Plasmoid.configuration.showBatteryPercentage
+                    text: root.batteryPercent + "%"
+                    color: root.batteryLow
+                        ? Kirigami.Theme.negativeTextColor
+                        : Kirigami.Theme.textColor
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    Layout.alignment: Qt.AlignVCenter
+                }
+            }
+        }
+
+        MouseArea {
+            id: compactMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: (mouse) => {
+                if (mouse.button === Qt.MiddleButton) {
+                    PlasmaVolume.GlobalService.globalMuteSinks();
+                } else {
+                    root.expanded = !root.expanded;
+                }
+            }
+            onWheel: (wheel) => {
+                if (wheel.angleDelta.y > 0) {
+                    PlasmaVolume.GlobalService.volumeUp();
+                } else if (wheel.angleDelta.y < 0) {
+                    PlasmaVolume.GlobalService.volumeDown();
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // Full Representation (Native Fedora-KDE Breeze / Modern Xfce Popup)
+    // =========================================================================
+    fullRepresentation: PlasmaExtras.Representation {
+        id: fullRoot
+        collapseMarginsHint: true
+
+        readonly property int popupUnits: Math.max(18, Plasmoid.configuration.popupWidthUnits || 21)
+        readonly property bool isListLayout: (Plasmoid.configuration.layoutStyle || "grid") === "list"
+
+        Layout.minimumWidth: Kirigami.Units.gridUnit * popupUnits
+        Layout.preferredWidth: Layout.minimumWidth
+        Layout.maximumWidth: Layout.minimumWidth
+        Layout.minimumHeight: (header ? header.implicitHeight : 0) + bodyContent.implicitHeight + Kirigami.Units.largeSpacing * 2
+        Layout.preferredHeight: Layout.minimumHeight
+
+        header: PlasmaExtras.PlasmoidHeading {
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.smallSpacing
+
+                PlasmaComponents.ToolButton {
+                    visible: root.hasBattery
+                    flat: true
+                    icon.name: root.batteryIconName
+                    text: root.batteryPercent + "% · " + root.batteryStatusText
+                    PlasmaComponents.ToolTip.text: "Power Management Settings"
+                    PlasmaComponents.ToolTip.visible: hovered
+                    onClicked: root.openKcm("kcm_powerdevilprofilesconfig")
+                }
+
+                PlasmaExtras.Heading {
+                    visible: !root.hasBattery
+                    level: 3
+                    text: "System Controls"
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                PlasmaComponents.ToolButton {
+                    icon.name: "configure"
+                    display: PlasmaComponents.AbstractButton.IconOnly
+                    flat: true
+                    PlasmaComponents.ToolTip.text: "System Settings"
+                    PlasmaComponents.ToolTip.visible: hovered
+                    onClicked: root.openKcm("")
+                }
+
+                PlasmaComponents.ToolButton {
+                    visible: sessionMgmt.canLock
+                    icon.name: "system-lock-screen"
+                    display: PlasmaComponents.AbstractButton.IconOnly
+                    flat: true
+                    PlasmaComponents.ToolTip.text: "Lock Screen"
+                    PlasmaComponents.ToolTip.visible: hovered
+                    onClicked: {
+                        root.expanded = false;
+                        sessionMgmt.lock();
+                    }
+                }
+
+                PlasmaComponents.ToolButton {
+                    icon.name: "system-shutdown"
+                    display: PlasmaComponents.AbstractButton.IconOnly
+                    flat: true
+                    PlasmaComponents.ToolTip.text: "Power / Leave"
+                    PlasmaComponents.ToolTip.visible: hovered
+                    onClicked: {
+                        root.expanded = false;
+                        sessionMgmt.requestLogoutPrompt();
+                    }
+                }
+            }
+        }
+
+        contentItem: Item {
+            implicitHeight: bodyContent.implicitHeight + Kirigami.Units.largeSpacing * 2
+
+            ColumnLayout {
+                id: bodyContent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: Kirigami.Units.largeSpacing
+                spacing: Kirigami.Units.smallSpacing * 2
+
+                // -------------------------------------------------------------
+                // 1. Sliders: Speakers, Screen Brightness, Keyboard Backlight
+                // -------------------------------------------------------------
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    // Speakers / Volume
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+
+                        PlasmaComponents.ToolButton {
+                            icon.name: root.volumeIconName
+                            display: PlasmaComponents.AbstractButton.IconOnly
+                            flat: true
+                            PlasmaComponents.ToolTip.text: root.audioMuted ? "Unmute" : "Mute"
+                            PlasmaComponents.ToolTip.visible: hovered
+                            onClicked: {
+                                if (root.defaultSink) {
+                                    root.defaultSink.muted = !root.defaultSink.muted;
+                                }
+                            }
+                        }
+
+                        PlasmaComponents.Slider {
+                            id: volumeSlider
+                            Layout.fillWidth: true
+                            enabled: root.defaultSink !== null
+                            from: 0
+                            to: 100
+                            stepSize: 2
+                            onMoved: {
+                                if (root.defaultSink) {
+                                    root.defaultSink.volume = Math.round((value / 100) * root.normalVolume);
+                                    if (value > 0 && root.defaultSink.muted) {
+                                        root.defaultSink.muted = false;
+                                    }
+                                }
+                            }
+
+                            Binding {
+                                target: volumeSlider
+                                property: "value"
+                                value: Math.min(100, root.volumePercent)
+                                when: !volumeSlider.pressed
+                            }
+                        }
+
+                        PlasmaComponents.Label {
+                            text: root.audioMuted ? "Mute" : (root.volumePercent + "%")
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2.2)
+                            opacity: 0.75
+                        }
+
+                        PlasmaComponents.ToolButton {
+                            icon.name: "go-next-symbolic"
+                            display: PlasmaComponents.AbstractButton.IconOnly
+                            flat: true
+                            PlasmaComponents.ToolTip.text: "Audio Settings"
+                            PlasmaComponents.ToolTip.visible: hovered
+                            onClicked: root.openKcm("kcm_pulseaudio")
+                        }
+                    }
+
+                    // Screen Brightness
+                    Repeater {
+                        model: screenBrightness.displays
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+
+                            readonly property string dispName: model.displayName ?? ""
+                            readonly property int dispMax: Math.max(1, model.maxBrightness ?? 100)
+                            readonly property int dispVal: model.brightness ?? 0
+                            readonly property int dispPct: Math.round((dispVal / dispMax) * 100)
+
+                            PlasmaComponents.ToolButton {
+                                icon.name: "brightness-high-symbolic"
+                                display: PlasmaComponents.AbstractButton.IconOnly
+                                flat: true
+                                enabled: false
+                                opacity: 1.0
+                            }
+
+                            PlasmaComponents.Slider {
+                                id: brightSlider
+                                Layout.fillWidth: true
+                                from: 0
+                                to: dispMax
+                                stepSize: Math.max(1, Math.round(dispMax / 100))
+                                onMoved: {
+                                    if (dispName.length > 0) {
+                                        screenBrightness.setBrightness(dispName, Math.round(value));
+                                    }
+                                }
+
+                                Binding {
+                                    target: brightSlider
+                                    property: "value"
+                                    value: dispVal
+                                    when: !brightSlider.pressed
+                                }
+                            }
+
+                            PlasmaComponents.Label {
+                                text: dispPct + "%"
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2.2)
+                                opacity: 0.75
+                            }
+
+                            PlasmaComponents.ToolButton {
+                                icon.name: "go-next-symbolic"
+                                display: PlasmaComponents.AbstractButton.IconOnly
+                                flat: true
+                                PlasmaComponents.ToolTip.text: "Display Settings"
+                                PlasmaComponents.ToolTip.visible: hovered
+                                onClicked: root.openKcm("kcm_kscreen")
+                            }
+                        }
+                    }
+
+                    // Keyboard Backlight (when supported & enabled)
+                    RowLayout {
+                        visible: Plasmoid.configuration.showKeyboardBacklight !== false
+                            && keyboardBrightness.isBrightnessAvailable
+                            && keyboardBrightness.brightnessMax > 0
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+
+                        readonly property int kbdPct: keyboardBrightness.brightnessMax > 0
+                            ? Math.round((keyboardBrightness.brightness / keyboardBrightness.brightnessMax) * 100)
+                            : 0
+
+                        PlasmaComponents.ToolButton {
+                            icon.name: "input-keyboard-brightness"
+                            display: PlasmaComponents.AbstractButton.IconOnly
+                            flat: true
+                            PlasmaComponents.ToolTip.text: "Toggle Keyboard Backlight"
+                            PlasmaComponents.ToolTip.visible: hovered
+                            onClicked: {
+                                keyboardBrightness.brightness = keyboardBrightness.brightness > 0
+                                    ? 0
+                                    : keyboardBrightness.brightnessMax;
+                            }
+                        }
+
+                        PlasmaComponents.Slider {
+                            id: kbdSlider
+                            Layout.fillWidth: true
+                            from: 0
+                            to: Math.max(1, keyboardBrightness.brightnessMax)
+                            stepSize: 1
+                            onMoved: keyboardBrightness.brightness = Math.round(value)
+
+                            Binding {
+                                target: kbdSlider
+                                property: "value"
+                                value: keyboardBrightness.brightness
+                                when: !kbdSlider.pressed
+                            }
+                        }
+
+                        PlasmaComponents.Label {
+                            text: kbdPct + "%"
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2.2)
+                            opacity: 0.75
+                        }
+
+                        Item {
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing
+                        }
+                    }
+                }
+
+                Kirigami.Separator {
+                    Layout.fillWidth: true
+                }
+
+                // -------------------------------------------------------------
+                // 2A. Layout Mode: Authentic KDE Breeze 2-Column Button Grid
+                // -------------------------------------------------------------
+                GridLayout {
+                    visible: !fullRoot.isListLayout
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: Kirigami.Units.smallSpacing * 1.5
+                    rowSpacing: Kirigami.Units.smallSpacing * 1.5
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showWifi !== false
+                        iconName: root.wifiActive
+                            ? "network-wireless-connected-100-symbolic"
+                            : "network-wireless-disconnected-symbolic"
+                        title: "Wi-Fi"
+                        subtitle: root.wifiSubtitle
+                        active: root.wifiActive
+                        available: nmEnabled.wirelessHwEnabled
+                        hasArrow: true
+                        arrowTooltip: "Network Settings"
+                        onToggled: nmHandler.enableWireless(!nmEnabled.wirelessEnabled)
+                        onArrowClicked: root.openKcm("kcm_networkmanagement")
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showBluetooth !== false
+                        iconName: root.bluetoothActive
+                            ? "network-bluetooth-activated-symbolic"
+                            : "network-bluetooth-inactive-symbolic"
+                        title: "Bluetooth"
+                        subtitle: root.bluetoothSubtitle
+                        active: root.bluetoothActive
+                        available: root.bluetoothPresent
+                        hasArrow: true
+                        arrowTooltip: "Bluetooth Settings"
+                        onToggled: root.toggleBluetooth()
+                        onArrowClicked: root.openKcm("kcm_bluetooth")
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showPowerProfile !== false
+                        iconName: root.powerProfileIcon
+                        title: "Power Mode"
+                        subtitle: root.powerProfileLabel
+                        active: root.activePowerProfile !== "balanced"
+                        hasArrow: true
+                        arrowTooltip: "Power Management"
+                        onToggled: root.cyclePowerProfile()
+                        onArrowClicked: root.openKcm("kcm_powerdevilprofilesconfig")
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showAirplaneMode !== false
+                        iconName: "network-flightmode-on-symbolic"
+                        title: "Airplane Mode"
+                        subtitle: root.airplaneMode ? "On" : "Off"
+                        active: root.airplaneMode
+                        onToggled: nmHandler.enableAirplaneMode(!root.airplaneMode)
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showDarkMode !== false
+                        iconName: "contrast"
+                        title: "Dark Mode"
+                        subtitle: Brightness.DarkModeControl.darkMode ? "Dark" : "Light"
+                        active: Brightness.DarkModeControl.darkMode
+                        onToggled: Brightness.DarkModeControl.darkMode = !Brightness.DarkModeControl.darkMode
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showDoNotDisturb !== false
+                        iconName: root.dndActive ? "notifications-disabled" : "notifications"
+                        title: "Do Not Disturb"
+                        subtitle: root.dndActive ? "Silenced" : "Off"
+                        active: root.dndActive
+                        onToggled: root.toggleDnd()
+                    }
+                }
+
+                // -------------------------------------------------------------
+                // 2B. Layout Mode: Modern Xfce / KDE Breeze Switch List
+                // -------------------------------------------------------------
+                ColumnLayout {
+                    visible: fullRoot.isListLayout
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showWifi !== false
+                        iconName: root.wifiActive
+                            ? "network-wireless-connected-100-symbolic"
+                            : "network-wireless-disconnected-symbolic"
+                        title: "Wi-Fi"
+                        subtitle: root.wifiSubtitle
+                        active: root.wifiActive
+                        available: nmEnabled.wirelessHwEnabled
+                        hasArrow: true
+                        arrowTooltip: "Network Settings"
+                        onToggled: nmHandler.enableWireless(!nmEnabled.wirelessEnabled)
+                        onArrowClicked: root.openKcm("kcm_networkmanagement")
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showBluetooth !== false
+                        iconName: root.bluetoothActive
+                            ? "network-bluetooth-activated-symbolic"
+                            : "network-bluetooth-inactive-symbolic"
+                        title: "Bluetooth"
+                        subtitle: root.bluetoothSubtitle
+                        active: root.bluetoothActive
+                        available: root.bluetoothPresent
+                        hasArrow: true
+                        arrowTooltip: "Bluetooth Settings"
+                        onToggled: root.toggleBluetooth()
+                        onArrowClicked: root.openKcm("kcm_bluetooth")
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showPowerProfile !== false
+                        iconName: root.powerProfileIcon
+                        title: "Power Mode"
+                        active: root.activePowerProfile !== "balanced"
+                        isCycleAction: true
+                        cycleLabel: root.powerProfileLabel
+                        hasArrow: true
+                        arrowTooltip: "Power Management"
+                        onToggled: root.cyclePowerProfile()
+                        onArrowClicked: root.openKcm("kcm_powerdevilprofilesconfig")
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showAirplaneMode !== false
+                        iconName: "network-flightmode-on-symbolic"
+                        title: "Airplane Mode"
+                        subtitle: root.airplaneMode ? "On" : ""
+                        active: root.airplaneMode
+                        onToggled: nmHandler.enableAirplaneMode(!root.airplaneMode)
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showDarkMode !== false
+                        iconName: "contrast"
+                        title: "Dark Mode"
+                        subtitle: Brightness.DarkModeControl.darkMode ? "Dark" : "Light"
+                        active: Brightness.DarkModeControl.darkMode
+                        onToggled: Brightness.DarkModeControl.darkMode = !Brightness.DarkModeControl.darkMode
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showDoNotDisturb !== false
+                        iconName: root.dndActive ? "notifications-disabled" : "notifications"
+                        title: "Do Not Disturb"
+                        subtitle: root.dndActive ? "Silenced" : ""
+                        active: root.dndActive
+                        onToggled: root.toggleDnd()
+                    }
+                }
+            }
+        }
+    }
+}
