@@ -4,113 +4,67 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
 
 ## Core Principles
 
-1. **All choices parameterized, defaults clean:** Every size, toggle, opacity, refresh rate, favorite list, and format lives in `bioshock.conf` as a configurable default—nothing hardcoded where avoidable.
-2. **100% theme-adaptive:** Every panel, dock, and custom Plasmoid uses KDE's semantic `Kirigami.Theme` / Plasma color roles so switching Light, Dark, Twilight, or any custom color scheme automatically updates the whole desktop.
-3. **Native KDE first, clean QML where needed:** Use native Plasma/KWin features first; build small, zero-dependency QML Plasmoids (and KWin scripts only if needed) where stock Plasma lacks a specific layout feature. Avoid external key-interception daemons and third-party store bloat.
-4. **Reversible & reproducible:** Private timestamped backups live *outside* the repo (e.g. `~/.local/share/kde-backups/`). Scripts are idempotent (re-running does not duplicate panels or widgets). No secrets, credentials, machine IDs, or hardcoded usernames in Git.
+1. **All choices parameterized, defaults clean:** Every size, gap, opacity, toggle, favorite list, and format lives in `bioshock.conf` as a configurable default—nothing hardcoded where avoidable.
+2. **Visual personalization first:** Every custom Bioshock Plasmoid ships a native KDE **Right-click → Configure...** GUI (`config.qml` + `configGeneral.qml`), while `bioshock.conf` / `bioshock.local.conf` provide reproducible defaults.
+3. **100% authentic Fedora-KDE Breeze & theme-adaptive:** Layouts may borrow clean ergonomics from GNOME/Ubuntu/Xfce, but every control uses native Plasma/Kirigami Breeze styling and semantic `Kirigami.Theme` roles so Light, Dark, Twilight, and custom color schemes update the whole desktop seamlessly.
+4. **Reversible & reproducible:** Private timestamped backups live *outside* the repo (`~/.local/share/kde-backups/`). Scripts and `install.sh` are idempotent and safe to run via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/bioshock/main/install.sh | bash`. Zero secrets, tokens, or credentials in Git.
 
 ---
 
-## 1. Two-Panel Desktop Layout
+## 1. Primary Desktop Layout: Single Permanently-Floating Bottom Bar
 
-### Top Bar (Docked, Slim, Adaptive)
+*(An optional Top Bar script `desktop/apply-topbar.sh` remains in the repo, but the active design uses a single clean Bottom Bar tailored for a 14″ laptop screen.)*
 
 | Property | Default | Configurable? |
 | --- | --- | --- |
-| Position | Top edge, docked edge-to-edge (`floating=0`) | Yes |
-| Thickness | `~28px` (roughly 1/2 to 2/3 of Plasma's 46px stock panel) | Yes |
-| Opacity | **Adaptive** (`adaptive`: frosted over wallpaper, solid when maximized) | Yes (`adaptive` / `opaque` / `translucent`) |
-| Colors | Semantic Plasma theme colors (follows Light/Dark/accent automatically) | Always |
+| Position | Bottom edge, full width (`fill`) | Yes |
+| Floating behavior | **Always floating** (`BOTTOM_BAR_ALWAYS_FLOAT=true`) via `org.asier.bioshock.floatbar` — visible wallpaper gaps (`8px` bottom, `4px` top, `8px` sides) while maximized windows clip cleanly above the top gap | Yes (also editable in Panel Edit Mode) |
+| Visual thickness | `44px` (`56px` total strut including top + bottom gaps) | Yes |
+| Visibility | **Always Visible** (`hiding=none`) | Yes |
+| Surface opacity | `97%` solid Breeze surface (`BOTTOM_BAR_FLOAT_OPACITY=97`) | Yes |
+| Colors | Semantic Plasma/Kirigami theme roles (Light/Dark/accent reactive) | Always |
 
-#### Top Bar Zones (Left → Centre → Right)
+### Bottom Bar Zones (Left → Right)
 
-- **Top Left**
-  1. **Applications Menu** with Fedora `start-here` logo icon (compact menu with categories, favorites, and search; test `Kicker` vs `Kickoff`).
-  2. **Workspace Pager (`org.asier.bioshock.pager`)** directly beside the menu:
-     - Default **3** virtual desktops in 1 horizontal row.
-     - Displays **at most 3** desktops at once, with subtle **`‹` / `›` overflow indicators** whenever additional desktops exist to the left or right (prevents top-bar clutter if many desktops are spawned).
-     - **Xfce-inspired active styling:** Active desktop subtly **darkens its background** relative to the bar (instead of a bright solid blue fill), with miniature window previews/outlines inside each desktop box, adapting cleanly to any KDE color scheme.
-
-- **Top Centre** *(truly centred using flexible spacers on both sides)*
-  - **Digital Clock / Calendar** + custom minimal **Notifications (`org.asier.bioshock.notifications`)** grouped cleanly in the center.
-  - Date/time format: compact single-line 24h format, e.g. **`Dec 22 16:44`** (`MMM d`, crisp manual font sizing, European 24h & Monday-first calendar).
-  - **Notifications** directly beside the clock, defaulting to **Do Not Disturb ON**, with configurable minimal bell / subtle dot icon style via native KDE **Right-click → Configure**.
-
-- **Top Right** *(reading left → right)*
-  1. **Reserved Plasmoid / extension space:** Clean space for future widgets/Plasmoids/extensions (network speed, Dropbox, usage meters, etc.) plus optional stripped third-party-only app tray.
-  2. **Far right — Unified KDE Quick Settings (`org.asier.bioshock.quicksettings`):**
-     - Displays **Wi-Fi**, **Speakers/Volume**, and **Battery** directly on the bar.
-     - Clicking opens a single **authentic KDE Breeze / Modern Xfce Quick Settings popup** (`PlasmoidHeading`, crisp Breeze corners, live-switchable **KDE Breeze Grid** vs. **Modern Xfce Switch List** via Right-click → Configure) with direct toggles/sliders for: **Wi-Fi, Bluetooth, Speakers/Volume, Brightness, Keyboard Backlight, Power Mode, Airplane Mode, Dark Mode, Do Not Disturb**.
-
-### Bottom Dock (Floating, Dodge Windows)
-
-| Property | Default | Configurable? |
-| --- | --- | --- |
-| Position | Bottom centre, floating (`floating=1`), fit-content width | Yes |
-| Visibility | **Dodge Windows** (visible on empty desktop, hides when touched by a window, reappears on bottom-edge hover) | Yes |
-| Scope | Pinned favorites + running apps from **all virtual desktops** | Yes |
-| Initial pinned order | **1. Firefox → 2. Konsole → 3. Dolphin → 4. Okular** | Yes |
+1. **Fedora Launcher (`org.kde.plasma.kickoff`)** — Official Fedora `start-here` logo.
+2. **Bioshock Pager (`org.asier.bioshock.pager`)** — Right next to the launcher, matching stock pager height (`boxHeightPercent=100`, `boxSpacing=1`):
+   - Default **3** virtual desktops in 1 horizontal row.
+   - Displays **at most 3** desktops at once with neutral bordered **`‹` / `›` overflow buttons** whenever more desktops exist.
+   - **Modern Xfce styling:** Gray-on-gray boxes with darkened active desktop (`activeDarkenPercent=56`) and calm miniature window previews; optional desktop numbers off by default.
+   - Click desktops/arrows or scroll to switch via KWin Wayland D-Bus.
+3. **Task Manager (`org.kde.plasma.taskmanager`)** — Icons + Text style, pinned favorites (**Firefox → Konsole → Dolphin → Okular**), showing open windows across **all virtual desktops**.
+4. **Native Margins Separator** + **Bioshock Permanent Float (`org.asier.bioshock.floatbar`)** (0px wide in normal use; reveals pin handle in Panel Edit Mode).
+5. **Reserved extension slot** (`BOTTOM_BAR_RIGHT_WIDGETS`) + optional stripped 3rd-party tray (`BOTTOM_BAR_SHOW_APP_TRAY=false`).
+6. **Google Authenticator (`org.asier.googleauthenticator`)** — Installed via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/google-auth/main/install.sh | bash`; bar icon aligned to `19px` with matching Breeze hover highlight (`17 × 23.8` popup).
+7. **Bioshock Clipboard (`org.asier.bioshock.clipboard`)** — Compact Klipper history menu to the left of Quick Settings:
+   - `19px` bar icon; popup matched pixel-for-pixel to Authenticator (`17.0 × 23.8` grid units).
+   - Search filter, Starred-only header toggle, real image thumbnails & URL icons, and all 5 stock KDE row buttons on hover (**Invoke action**, **Show QR code** w/ Copy & drag-and-drop, **Edit contents**, **Remove**, **Star/Unstar**).
+8. **Bioshock Quick Settings (`org.asier.bioshock.quicksettings`)** — Displays **Wi-Fi · Volume · Battery** directly on the bar (`20px` icons, `8px` spacing):
+   - **GlobalProtect VPN (`gp-vpn`)** installed via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/gp-vpn/main/install.sh | bash` and integrated inside Quick Settings; turns the bar **Wi-Fi icon Fedora-KDE blue** (`Kirigami.Theme.highlightColor`) when connected instead of adding another bar icon.
+   - **Battery icon** preserves Breeze's native green charger plug (`ColorScheme-PositiveText`) on the bar while charging/plugged in.
+   - Clicking opens one unified **KDE Breeze / Modern Xfce Quick Settings popup** (`PlasmoidHeading`, switchable Grid vs. Switch-List in Configure) with Volume, Screen Brightness, and Keyboard Backlight sliders plus Wi-Fi, Bluetooth, GlobalProtect VPN, Power Mode, Airplane Mode, Do Not Disturb, Settings, Lock, and Power controls.
+9. **Bioshock Notifications & Calendar (`org.asier.bioshock.datetime`)** — Far right: monochrome bell/dot + `Dec 22 16:44` (`10pt`, 24h, Monday-first week, Do Not Disturb ON by default). Clicking opens an authentic Breeze **60% / 40%** (`43 × 24` grid units) side-by-side Notifications + Calendar popup with Pin/Keep Open & DND switch.
 
 ---
 
-## 2. Workspaces, Overview & Input
+## 2. Workspaces, Input & Display Defaults
 
-- **Virtual desktops:** 1 horizontal row of **3** desktops by default.
-- **Super / Meta tap:** Toggle **Overview** (with visible windows, workspaces, type-to-search, and drag-between-desktops), while keeping the top-left menu clickable and `Meta+...` chords intact.
-- **Touchpad:** Native Plasma 6.8 Wayland 3-finger horizontal swipe already works smoothly—keep native gestures without external gesture daemons.
-- **Desktop creation/removal & window moves:** Use native Overview controls and KWin actions first; only add a small removable KWin script if a desired shortcut is missing.
-
----
-
-## 3. Visual Mood, Display & Hardware Defaults
-
-- **Theme & Palette:** Automatically follows current desktop mode (Light / Dark / Twilight / custom scheme). Default accent color: **Classic Plasma Blue** (Breeze default).
-- **Display:**
-  - Resolution: `2880×1800`
-  - Scale: **`155%`**
-  - Default refresh rate: **`60 Hz`** (preferred for battery efficiency; configurable in `bioshock.conf`)
+- **Virtual desktops:** 1 horizontal row of **3** desktops (`DESKTOPS_COUNT=3`, `DESKTOPS_ROWS=1`).
+- **Touchpad:** Native Plasma 6.8 Wayland 3-finger horizontal swipe (no external gesture daemons).
+- **Display targets (upcoming stage):**
+  - `2880×1800` @ **`155%`** scale
+  - Default refresh rate: **`60 Hz`**
   - Default screen brightness: **`60%`** (`0.6`)
-- **Visual refinement target:** Crisp KDE look with cohesive typography, spacing, Breeze window decorations, animation speed (`0.5`), and clean appearance across Dolphin, Konsole, and Firefox.
+  - Animation speed: `AnimationDurationFactor=0.5`
 
 ---
 
-## 4. Login Screen, Lock Screen & Applications
+## 3. Staged Build Plan
 
-- **Login Screen (`plasmalogin`) & Lock Screen (`kscreenlocker`):** Styled to match the finished desktop (wallpaper, Dark/Light theme, fonts, cursor, HiDPI scale).
-- **Applications:** Polish daily apps (Konsole profile/font/colors, Dolphin layout/sidebar/toolbar, Firefox Wayland/headerbar/KDE file dialog, Okular) and keep GTK apps aligned via `kde-gtk-config` + `xdg-desktop-portal-kde`.
-
----
-
-## 5. Staged Build Plan (One Step at a Time)
-
-Each stage is tested interactively on the live desktop and committed cleanly to `~/bioshock` before moving to the next:
-
-- **Step 0 — Foundation & Rollback Safety**
-  - Create `.gitignore`, `bioshock.conf`, and `system/` scripts capturing already-completed OS tweaks (HiDPI GRUB, US-English + European locale, Slimbook driver notes).
-  - Save a private timestamped backup of existing `~/.config` Plasma/KWin files to `~/.local/share/kde-backups/` (outside Git).
-  - Verify display modes (`kscreen-doctor -o`: 2880×1800, 60 Hz, 155% scale, 60% brightness).
-- **Step 1 — Two-Panel Native Skeleton**
-  - Build `desktop/layout.js` and `desktop/apply-settings.sh`: slim solid docked top bar (~28px), floating Dodge-Windows bottom dock (Firefox, Konsole, Dolphin, Okular; all desktops), 3 virtual desktops, centred Clock (`Dec 22 16:44`) + Notifications (Do Not Disturb default), and `Meta` tap → Overview.
-- **Step 2 — Custom Plasmoid #1 (`org.asier.bioshock.pager`)**
-  - Build and install the top-left Xfce-style workspace switcher (max 3 visible + `‹` / `›` overflow indicators, miniature window previews, theme-adaptive darkened active background).
-- **Step 3 — Custom Plasmoid #2 (`org.asier.bioshock.quicksettings`)**
-  - Build and install the top-right unified Quick Settings pill (Wi-Fi / Volume / Battery directly on the bar → single KDE-native Quick Settings popup) and configure clean reserved space for future Plasmoids.
-- **Step 4 — Visual Polish & Theme Switching Check**
-  - Refine typography, spacing, Breeze window decorations, icons, and animation feel; test switching Dark ↔ Light modes to verify every panel and custom Plasmoid adapts cleanly.
-- **Step 5 — Login Page (`plasmalogin`) & Lock Screen**
-  - Match `plasmalogin` and `kscreenlocker` to the desktop and document/script the setup in `login/`.
-- **Step 6 — Overall Apps Polish**
-  - Configure and codify Konsole, Dolphin, Firefox, and Okular under `apps/`.
-
----
-
-## 6. Acceptance Checks
-
-- [ ] Top bar is slim (~28px), docked edge-to-edge, solid, and never overlaps or shifts centred clock/notifications when tray or pager changes width.
-- [ ] Top-left pager shows max 3 desktops with `‹` / `›` overflow indicators when 4+ desktops exist, uses Xfce-style darkened active background, and previews windows clearly.
-- [ ] Top-right pill shows Wi-Fi, Volume, and Battery directly and opens one unified KDE-styled Quick Settings popup with working toggles/sliders.
-- [ ] Bottom dock floats, dodges windows cleanly (including maximized/fullscreen), reveals on bottom hover, and shows Firefox, Konsole, Dolphin, Okular + all-desktop running apps.
-- [ ] Switching Dark ↔ Light / accent color updates panels, dock, both custom Plasmoids, and apps cleanly.
-- [ ] `Meta` tap toggles Overview while `Meta` chords and top-left menu click still work; 3-finger horizontal swipe switches desktops smoothly.
-- [ ] Display runs at `2880×1800 @ 155%`, `60 Hz`, `60%` default brightness; Notifications default to Do Not Disturb.
-- [ ] Changes persist across logout/login and external monitor connect/disconnect, and `install.sh` is safely re-runnable without duplicating panels/widgets.
+- **Stage 0 — Foundation & Rollback Safety** *(done)*: `.gitignore`, `bioshock.conf`, `SYSTEM_NOTES.md`, private backup/restore scripts (`desktop/backup.sh`, `desktop/restore.sh`).
+- **Stage 1 — Single Permanently-Floating Bottom Bar & Custom Plasmoids** *(done)*: `pager`, `floatbar`, `clipboard`, `quicksettings` (w/ `gp-vpn` & green charging plug), `datetime` (60/40), `google-auth` (`19px` bar icon alignment), and root `curl -fsSL .../install.sh | bash` package (`install.sh` + `plasmoids/install-external.sh`).
+- **Stage 2 — Display & KWin Defaults**: Script `2880×1800 @ 155%`, `60 Hz`, default brightness, and KWin animation/shortcut polish.
+- **Stage 3 — Theme Switching & Visual Polish**: Verify Light / Dark / custom color schemes across every widget, decoration, and GTK/Qt app.
+- **Stage 4 — Login Screen (`plasmalogin`) & Lock Screen (`kscreenlocker`)**: Match wallpaper, theme, fonts, cursor, and HiDPI scale.
+- **Stage 5 — Applications Polish**: Codify Konsole, Dolphin, Firefox, and Okular under `apps/`.
+- **Stage 6 — Reproducible `system/` Scripts**: Codify HiDPI GRUB and US-English + European locale scripts under `system/`.
