@@ -11,6 +11,8 @@ Rectangle {
     property string iconName: ""
     property string title: ""
     property string subtitle: ""
+    property string tooltipText: ""
+    property bool compact: false
     property bool active: false
     property bool available: true
     property bool hasArrow: false
@@ -24,6 +26,7 @@ Rectangle {
         : Kirigami.Theme.textColor
 
     Layout.fillWidth: true
+    Layout.preferredWidth: 1
     implicitHeight: Math.round(Kirigami.Units.gridUnit * 2.45)
     radius: Kirigami.Units.cornerRadius
 
@@ -78,7 +81,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
+            // Standard 2-column horizontal Breeze tile (icon + title + subtitle)
             RowLayout {
+                visible: !tile.compact
                 anchors.fill: parent
                 anchors.leftMargin: Kirigami.Units.smallSpacing * 2
                 anchors.rightMargin: tile.hasArrow
@@ -123,6 +128,40 @@ Rectangle {
                 }
             }
 
+            // Compact 3-column top-row Breeze tile (centered icon + crisp label)
+            ColumnLayout {
+                visible: tile.compact
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Kirigami.Units.smallSpacing
+                anchors.rightMargin: Kirigami.Units.smallSpacing
+                spacing: 2
+                opacity: tile.available ? 1.0 : 0.45
+
+                Kirigami.Icon {
+                    source: tile.iconName
+                    isMask: true
+                    color: tile.iconColor
+                    implicitWidth: 18
+                    implicitHeight: 18
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                }
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: tile.title
+                    color: Kirigami.Theme.textColor
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    font.weight: tile.active ? Font.DemiBold : Font.Normal
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+            }
+
             MouseArea {
                 id: mainArea
                 anchors.fill: parent
@@ -131,6 +170,10 @@ Rectangle {
                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: tile.toggled()
             }
+
+            PlasmaComponents.ToolTip.text: tile.tooltipText
+            PlasmaComponents.ToolTip.visible: mainArea.containsMouse && tile.tooltipText.length > 0
+            PlasmaComponents.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
 
         Rectangle {

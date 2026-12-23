@@ -8,6 +8,7 @@ import org.kde.kcmutils as KCM
 import org.kde.plasma.private.volume as PlasmaVolume
 import org.kde.plasma.private.brightnesscontrolplugin as Brightness
 import org.kde.plasma.private.battery as Battery
+import org.kde.plasma.private.batterymonitor as BatteryMonitor
 import org.kde.plasma.networkmanagement as PlasmaNM
 import org.kde.bluezqt as BluezQt
 import org.kde.notificationmanager as NotificationManager
@@ -609,6 +610,24 @@ PlasmoidItem {
         onTriggered: root.runGpVpnCli("revision")
     }
 
+    // --- Stay Awake (native KDE PowerDevil + ScreenSaver inhibition) ---
+    // Blocks system sleep/suspend, screen dimming, monitor off (DPMS),
+    // and automatic screen locking indefinitely while toggled on.
+    BatteryMonitor.InhibitionControl {
+        id: inhibitionControl
+        isSilent: true
+    }
+
+    readonly property bool stayAwakeActive: inhibitionControl.isManuallyInhibited
+
+    function toggleStayAwake() {
+        if (inhibitionControl.isManuallyInhibited) {
+            inhibitionControl.uninhibit();
+        } else {
+            inhibitionControl.inhibit("Keeping screen and PC awake via Bioshock Quick Settings");
+        }
+    }
+
     // --- Clamshell Mode (Lid closes display only; system stays awake for tasks) ---
     readonly property string clamshellScript: "$HOME/.local/share/plasma/plasmoids/org.asier.bioshock.quicksettings/contents/scripts/clamshell-mode.sh"
     property bool clamshellActive: false
@@ -705,6 +724,9 @@ PlasmoidItem {
         }
         if (clamshellActive) {
             parts.push("Clamshell: On");
+        }
+        if (stayAwakeActive) {
+            parts.push("Stay Awake: On");
         }
         return parts.join("  ·  ");
     }
@@ -837,7 +859,7 @@ PlasmoidItem {
         id: fullRoot
         collapseMarginsHint: true
 
-        readonly property int popupUnits: Math.max(18, Plasmoid.configuration.popupWidthUnits || 21)
+        readonly property int popupUnits: Math.max(16, Plasmoid.configuration.popupWidthUnits || 19)
         readonly property bool isListLayout: (Plasmoid.configuration.layoutStyle || "grid") === "list"
 
         Layout.minimumWidth: Kirigami.Units.gridUnit * popupUnits
@@ -1085,117 +1107,151 @@ PlasmoidItem {
                 }
 
                 // -------------------------------------------------------------
-                // 2A. Layout Mode: Authentic KDE Breeze 2-Column Button Grid
+                // 2A. Layout Mode: Authentic KDE Breeze Grid
+                //     Row 1 (3 columns): Clamshell · Do Not Disturb · Stay Awake
+                //     Next rows (2 columns): Wi-Fi, GP VPN, Bluetooth, Power Mode,
+                //                            Airplane Mode, Dark Mode
                 // -------------------------------------------------------------
-                GridLayout {
-                    id: toggleGrid
-                    readonly property int visibleTileCount: (Plasmoid.configuration.showWifi !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled ? 1 : 0)
-                        + (Plasmoid.configuration.showBluetooth !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showPowerProfile !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showAirplaneMode !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showDarkMode !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showDoNotDisturb !== false ? 1 : 0)
-                        + (Plasmoid.configuration.showClamshellMode !== false ? 1 : 0)
-
+                ColumnLayout {
                     visible: !fullRoot.isListLayout
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: Kirigami.Units.smallSpacing * 1.5
-                    rowSpacing: Kirigami.Units.smallSpacing * 1.5
+                    spacing: Kirigami.Units.smallSpacing * 1.5
 
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showWifi !== false
-                        iconName: root.wifiActive
-                            ? "network-wireless-connected-100-symbolic"
-                            : "network-wireless-disconnected-symbolic"
-                        title: "Wi-Fi"
-                        subtitle: root.wifiSubtitle
-                        active: root.wifiActive
-                        available: nmEnabled.wirelessHwEnabled
-                        hasArrow: true
-                        arrowTooltip: "Network Settings"
-                        onToggled: nmHandler.enableWireless(!nmEnabled.wirelessEnabled)
-                        onArrowClicked: root.openKcm("kcm_networkmanagement")
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
-                        iconName: "security-high-symbolic"
-                        title: "GP VPN"
-                        subtitle: root.gpVpnSubtitle
-                        active: root.gpVpnConnected || root.gpVpnConnecting
-                        available: !root.gpVpnBusy
-                        hasArrow: true
-                        arrowTooltip: "GlobalProtect VPN Profiles"
-                        onToggled: root.toggleGpVpn()
-                        onArrowClicked: root.launchGpVpnHelper("profiles")
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showBluetooth !== false
-                        iconName: root.bluetoothActive
-                            ? "network-bluetooth-activated-symbolic"
-                            : "network-bluetooth-inactive-symbolic"
-                        title: "Bluetooth"
-                        subtitle: root.bluetoothSubtitle
-                        active: root.bluetoothActive
-                        available: root.bluetoothPresent
-                        hasArrow: true
-                        arrowTooltip: "Bluetooth Settings"
-                        onToggled: root.toggleBluetooth()
-                        onArrowClicked: root.openKcm("kcm_bluetooth")
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showPowerProfile !== false
-                        iconName: root.powerProfileIcon
-                        title: "Power Mode"
-                        subtitle: root.powerProfileLabel
-                        active: root.activePowerProfile !== "balanced"
-                        hasArrow: true
-                        arrowTooltip: "Power Management"
-                        onToggled: root.cyclePowerProfile()
-                        onArrowClicked: root.openKcm("kcm_powerdevilprofilesconfig")
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showAirplaneMode !== false
-                        iconName: "network-flightmode-on-symbolic"
-                        title: "Airplane Mode"
-                        subtitle: root.airplaneMode ? "On" : "Off"
-                        active: root.airplaneMode
-                        onToggled: nmHandler.enableAirplaneMode(!root.airplaneMode)
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showDarkMode !== false
-                        iconName: "contrast"
-                        title: "Dark Mode"
-                        subtitle: Brightness.DarkModeControl.darkMode ? "Dark" : "Light"
-                        active: Brightness.DarkModeControl.darkMode
-                        onToggled: Brightness.DarkModeControl.darkMode = !Brightness.DarkModeControl.darkMode
-                    }
-
-                    QuickToggleTile {
-                        visible: Plasmoid.configuration.showDoNotDisturb !== false
-                        Layout.columnSpan: (Plasmoid.configuration.showClamshellMode === false && (toggleGrid.visibleTileCount % 2 === 1)) ? 2 : 1
-                        iconName: root.dndActive ? "notifications-disabled" : "notifications"
-                        title: "Do Not Disturb"
-                        subtitle: root.dndActive ? "Silenced" : "Off"
-                        active: root.dndActive
-                        onToggled: root.toggleDnd()
-                    }
-
-                    QuickToggleTile {
+                    // Row 1: 3-column quick mode strip
+                    RowLayout {
                         visible: Plasmoid.configuration.showClamshellMode !== false
-                        Layout.columnSpan: (toggleGrid.visibleTileCount % 2 === 1) ? 2 : 1
-                        iconName: "computer-laptop-symbolic"
-                        title: "Clamshell Mode"
-                        subtitle: root.clamshellBusy ? "Applying…" : (root.clamshellActive ? "Keep awake" : "Off")
-                        active: root.clamshellActive
-                        available: !root.clamshellBusy
-                        onToggled: root.toggleClamshellMode()
+                            || Plasmoid.configuration.showDoNotDisturb !== false
+                            || Plasmoid.configuration.showStayAwake !== false
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing * 1.5
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showClamshellMode !== false
+                            compact: true
+                            iconName: "computer-laptop-symbolic"
+                            title: root.clamshellBusy ? "Applying…" : "Clamshell"
+                            tooltipText: root.clamshellActive
+                                ? "Clamshell Mode: On — lid powers off display only; PC stays running"
+                                : "Clamshell Mode: Off — keep PC running when closing the lid"
+                            active: root.clamshellActive
+                            available: !root.clamshellBusy
+                            onToggled: root.toggleClamshellMode()
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showDoNotDisturb !== false
+                            compact: true
+                            iconName: root.dndActive ? "notifications-disabled" : "notifications"
+                            title: "Do Not Disturb"
+                            tooltipText: root.dndActive
+                                ? "Do Not Disturb: On — notifications silenced"
+                                : "Do Not Disturb: Off — silence incoming notifications"
+                            active: root.dndActive
+                            onToggled: root.toggleDnd()
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showStayAwake !== false
+                            compact: true
+                            iconName: "view-presentation"
+                            title: "Stay Awake"
+                            tooltipText: root.stayAwakeActive
+                                ? "Stay Awake: On — blocking sleep, dimming, display off, and auto-lock"
+                                : "Stay Awake: Off — prevent sleep, dimming, monitor off, and auto-lock indefinitely"
+                            active: root.stayAwakeActive
+                            onToggled: root.toggleStayAwake()
+                        }
+                    }
+
+                    // Next rows: 2-column rich Breeze toggle grid
+                    GridLayout {
+                        id: toggleGrid
+                        readonly property int visibleTileCount: (Plasmoid.configuration.showWifi !== false ? 1 : 0)
+                            + (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled ? 1 : 0)
+                            + (Plasmoid.configuration.showBluetooth !== false ? 1 : 0)
+                            + (Plasmoid.configuration.showPowerProfile !== false ? 1 : 0)
+                            + (Plasmoid.configuration.showAirplaneMode !== false ? 1 : 0)
+                            + (Plasmoid.configuration.showDarkMode !== false ? 1 : 0)
+
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: Kirigami.Units.smallSpacing * 1.5
+                        rowSpacing: Kirigami.Units.smallSpacing * 1.5
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showWifi !== false
+                            iconName: root.wifiActive
+                                ? "network-wireless-connected-100-symbolic"
+                                : "network-wireless-disconnected-symbolic"
+                            title: "Wi-Fi"
+                            subtitle: root.wifiSubtitle
+                            active: root.wifiActive
+                            available: nmEnabled.wirelessHwEnabled
+                            hasArrow: true
+                            arrowTooltip: "Network Settings"
+                            onToggled: nmHandler.enableWireless(!nmEnabled.wirelessEnabled)
+                            onArrowClicked: root.openKcm("kcm_networkmanagement")
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
+                            iconName: "security-high-symbolic"
+                            title: "GP VPN"
+                            subtitle: root.gpVpnSubtitle
+                            active: root.gpVpnConnected || root.gpVpnConnecting
+                            available: !root.gpVpnBusy
+                            hasArrow: true
+                            arrowTooltip: "GlobalProtect VPN Profiles"
+                            onToggled: root.toggleGpVpn()
+                            onArrowClicked: root.launchGpVpnHelper("profiles")
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showBluetooth !== false
+                            iconName: root.bluetoothActive
+                                ? "network-bluetooth-activated-symbolic"
+                                : "network-bluetooth-inactive-symbolic"
+                            title: "Bluetooth"
+                            subtitle: root.bluetoothSubtitle
+                            active: root.bluetoothActive
+                            available: root.bluetoothPresent
+                            hasArrow: true
+                            arrowTooltip: "Bluetooth Settings"
+                            onToggled: root.toggleBluetooth()
+                            onArrowClicked: root.openKcm("kcm_bluetooth")
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showPowerProfile !== false
+                            iconName: root.powerProfileIcon
+                            title: "Power Mode"
+                            subtitle: root.powerProfileLabel
+                            active: root.activePowerProfile !== "balanced"
+                            hasArrow: true
+                            arrowTooltip: "Power Management"
+                            onToggled: root.cyclePowerProfile()
+                            onArrowClicked: root.openKcm("kcm_powerdevilprofilesconfig")
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showAirplaneMode !== false
+                            Layout.columnSpan: (Plasmoid.configuration.showDarkMode === false && (toggleGrid.visibleTileCount % 2 === 1)) ? 2 : 1
+                            iconName: "network-flightmode-on-symbolic"
+                            title: "Airplane Mode"
+                            subtitle: root.airplaneMode ? "On" : "Off"
+                            active: root.airplaneMode
+                            onToggled: nmHandler.enableAirplaneMode(!root.airplaneMode)
+                        }
+
+                        QuickToggleTile {
+                            visible: Plasmoid.configuration.showDarkMode !== false
+                            Layout.columnSpan: (toggleGrid.visibleTileCount % 2 === 1) ? 2 : 1
+                            iconName: "contrast"
+                            title: "Dark Mode"
+                            subtitle: Brightness.DarkModeControl.darkMode ? "Dark" : "Light"
+                            active: Brightness.DarkModeControl.darkMode
+                            onToggled: Brightness.DarkModeControl.darkMode = !Brightness.DarkModeControl.darkMode
+                        }
                     }
                 }
 
@@ -1298,6 +1354,15 @@ PlasmoidItem {
                         active: root.clamshellActive
                         available: !root.clamshellBusy
                         onToggled: root.toggleClamshellMode()
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showStayAwake !== false
+                        iconName: "view-presentation"
+                        title: "Stay Awake"
+                        subtitle: root.stayAwakeActive ? "Blocking sleep & dim" : ""
+                        active: root.stayAwakeActive
+                        onToggled: root.toggleStayAwake()
                     }
                 }
             }

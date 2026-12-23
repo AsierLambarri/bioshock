@@ -22,13 +22,14 @@ KCM.SimpleKCM {
     property alias cfg_showDarkMode: darkModeCheck.checked
     property alias cfg_showDoNotDisturb: dndCheck.checked
     property alias cfg_showClamshellMode: clamshellCheck.checked
+    property alias cfg_showStayAwake: stayAwakeCheck.checked
     property alias cfg_showKeyboardBacklight: kbdCheck.checked
 
     Kirigami.FormLayout {
         QQC2.ComboBox {
             Kirigami.FormData.label: "Popup toggle layout:"
             model: [
-                { text: "KDE Breeze Grid (2 columns)", value: "grid" },
+                { text: "KDE Breeze Grid (3+2 columns)", value: "grid" },
                 { text: "Compact List (Modern Xfce / KDE Switches)", value: "list" }
             ]
             textRole: "text"
@@ -40,7 +41,7 @@ KCM.SimpleKCM {
         QQC2.SpinBox {
             id: popupWidthSpin
             Kirigami.FormData.label: "Popup width (grid units):"
-            from: 18
+            from: 16
             to: 28
         }
 
@@ -116,6 +117,11 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: clamshellCheck
             text: "Clamshell Mode (lid closes display only; keeps tasks running)"
+        }
+
+        QQC2.CheckBox {
+            id: stayAwakeCheck
+            text: "Stay Awake (block sleep, dimming, monitor off, and auto-lock)"
         }
 
         QQC2.CheckBox {

@@ -21,7 +21,7 @@
       <default>true</default>
     </entry>
     <entry name="popupWidthUnits" type="Int">
-      <default>21</default>
+      <default>19</default>
     </entry>
     <entry name="showWifi" type="Bool">
       <default>true</default>
@@ -45,6 +45,9 @@
       <default>true</default>
     </entry>
     <entry name="showClamshellMode" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showStayAwake" type="Bool">
       <default>true</default>
     </entry>
     <entry name="showKeyboardBacklight" type="Bool">
