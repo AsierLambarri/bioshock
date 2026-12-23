@@ -39,6 +39,7 @@ validate_bool "BOTTOM_BAR_SHOW_ALL_DESKTOPS" "${BOTTOM_BAR_SHOW_ALL_DESKTOPS}"
 validate_bool "TASKS_KEEP_LAST_EXPANDED" "${TASKS_KEEP_LAST_EXPANDED}"
 validate_bool "TASKS_STRIP_APP_NAME" "${TASKS_STRIP_APP_NAME}"
 validate_bool "TASKS_SHOW_QUICKVIEW" "${TASKS_SHOW_QUICKVIEW}"
+validate_bool "TASKS_CTRL_CLICK_CLOSE" "${TASKS_CTRL_CLICK_CLOSE}"
 validate_bool "BOTTOM_BAR_SHOW_APP_TRAY" "${BOTTOM_BAR_SHOW_APP_TRAY}"
 validate_bool "BOTTOM_BAR_ENABLE_GOOGLE_AUTH" "${BOTTOM_BAR_ENABLE_GOOGLE_AUTH}"
 validate_bool "BOTTOM_BAR_ENABLE_GPVPN" "${BOTTOM_BAR_ENABLE_GPVPN}"
@@ -174,6 +175,7 @@ var tasksStripAppName = ${TASKS_STRIP_APP_NAME};
 var tasksCollapsedIndicator = "${TASKS_COLLAPSED_INDICATOR}";
 var tasksShowQuickView = ${TASKS_SHOW_QUICKVIEW};
 var tasksMiddleClick = "${TASKS_MIDDLE_CLICK}";
+var tasksCtrlClickClose = ${TASKS_CTRL_CLICK_CLOSE};
 var showOnlyCurrentDesktop = ${SHOW_ONLY_CURRENT_DESKTOP};
 var favoritesCsv = "${BOTTOM_BAR_FAVORITES}";
 
@@ -280,6 +282,7 @@ if (tasks) {
         tasks.writeConfig("collapsedIndicator", tasksCollapsedIndicator);
         tasks.writeConfig("showQuickView", tasksShowQuickView);
         tasks.writeConfig("middleClickAction", tasksMiddleClick);
+        tasks.writeConfig("ctrlClickCloses", tasksCtrlClickClose);
     } else if (tasksPlugin === "org.kde.plasma.taskmanager" && tasksMaxWidth && tasksMaxWidth.length > 0) {
         tasks.writeConfig("taskMaxWidth", tasksMaxWidth);
     }
