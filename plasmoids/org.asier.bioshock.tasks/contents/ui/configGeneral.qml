@@ -9,6 +9,7 @@ KCM.SimpleKCM {
 
     property alias cfg_showOnlyCurrentDesktop: currentDesktopCheck.checked
     property alias cfg_taskWidth: taskWidthSpin.value
+    property alias cfg_ungroupedMaxWindows: ungroupedMaxSpin.value
     property alias cfg_maxExpandedSlots: maxExpandedSpin.value
     property alias cfg_keepLastExpanded: keepLastCheck.checked
     property alias cfg_stripAppName: stripNameCheck.checked
@@ -29,6 +30,13 @@ KCM.SimpleKCM {
             from: 110
             to: 280
             stepSize: 4
+        }
+
+        QQC2.SpinBox {
+            id: ungroupedMaxSpin
+            Kirigami.FormData.label: "Keep separate tabs per app up to (when bar fits):"
+            from: 1
+            to: 4
         }
 
         QQC2.SpinBox {

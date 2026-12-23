@@ -14,6 +14,9 @@
     <entry name="taskWidth" type="Int">
       <default>216</default>
     </entry>
+    <entry name="ungroupedMaxWindows" type="Int">
+      <default>2</default>
+    </entry>
     <entry name="maxExpandedSlots" type="Int">
       <default>4</default>
     </entry>

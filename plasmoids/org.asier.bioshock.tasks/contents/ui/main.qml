@@ -425,6 +425,7 @@ PlasmoidItem {
     // Exported for child delegates
     readonly property alias tasksModel: tasksModelObj
     readonly property int configuredTaskWidth: Math.max(110, Math.min(280, Plasmoid.configuration.taskWidth || 216))
+    readonly property int ungroupedMaxWindows: Math.max(1, Math.min(4, Plasmoid.configuration.ungroupedMaxWindows || 2))
     readonly property int maxExpandedSlots: Math.max(2, Math.min(6, Plasmoid.configuration.maxExpandedSlots || 4))
     readonly property bool keepLastExpanded: Plasmoid.configuration.keepLastExpanded !== false
     readonly property bool stripAppName: Plasmoid.configuration.stripAppName !== false
@@ -441,6 +442,16 @@ PlasmoidItem {
     // Tracks which app group stays unfolded in the Accordion when focus leaves
     // temporarily (e.g. clicking panel widgets)
     property string lastActiveGroupKey: ""
+
+    // Set of groupKeys (<= ungroupedMaxWindows) selectively accordioned from
+    // right-to-left ONLY when the bar would otherwise be crowded.
+    property var crowdAccordionedMap: ({})
+    property int crowdRevision: 0
+
+    function isGroupCrowdAccordioned(groupKey) {
+        const _rev = crowdRevision;
+        return Boolean(crowdAccordionedMap && crowdAccordionedMap[groupKey]);
+    }
 
     // Updated live by barContainer.recalcSlotWidth()
     property int effectiveSlotWidth: configuredTaskWidth
@@ -870,26 +881,125 @@ PlasmoidItem {
 
         function recalcSlotWidth() {
             const avail = Math.max(0, barContainer.width - 6);
-            let textSlots = 0;
-            let fixedW = 0;
-            let launchersSeen = 0;
             const totalItems = taskRepeater.count;
+            let launchersSeen = 0;
+            const windows = [];
 
             for (let i = 0; i < totalItems; ++i) {
                 const item = taskRepeater.itemAt(i);
                 if (!item) continue;
                 if (item.isLauncher) {
                     launchersSeen += 1;
+                } else {
+                    windows.push(item);
                 }
-                textSlots += item.textPillSlots;
-                fixedW += item.extraFixedWidth;
-            }
-            if (totalItems > 1) {
-                fixedW += (totalItems - 1) * root.slotSpacing;
             }
 
             if (root.visibleLauncherCount !== launchersSeen) {
                 root.visibleLauncherCount = launchersSeen;
+            }
+
+            // Wait until panel geometry is initialized so width===0 never falsely crowds apps
+            if (avail <= 0) {
+                root.effectiveSlotWidth = root.configuredTaskWidth;
+                layoutTasks();
+                return;
+            }
+
+            const slotW = root.configuredTaskWidth;
+            const gap = root.slotSpacing;
+            const isGroupDeployed = (it) => (
+                it.isActive
+                || (root.keepLastExpanded && root.lastActiveGroupKey === it.groupKey)
+            );
+
+            // 1. Compute natural width when apps with <= ungroupedMaxWindows stay
+            //    un-accordioned (separate tabs) and apps with > ungroupedMaxWindows
+            //    use Accordion (folded unless active/deployed).
+            let naturalW = launchersSeen * root.launcherWidth;
+            if (totalItems > 1) {
+                naturalW += (totalItems - 1) * gap;
+            }
+            for (let w = 0; w < windows.length; ++w) {
+                const it = windows[w];
+                if (!it.isGroup) {
+                    naturalW += slotW;
+                } else if (it.childCount > root.ungroupedMaxWindows) {
+                    if (isGroupDeployed(it)) {
+                        const vis = Math.min(it.childCount, root.maxExpandedSlots);
+                        naturalW += (vis * slotW) + 2 + (it.childCount > root.maxExpandedSlots ? 28 : 0);
+                    } else {
+                        naturalW += slotW + (Math.min(3, it.childCount) - 1) * 5;
+                    }
+                } else {
+                    naturalW += (it.childCount * slotW) + Math.max(0, it.childCount - 1) * gap;
+                }
+            }
+
+            // 2. If crowded (naturalW > avail), selectively accordion multi-window apps
+            //    (<= ungroupedMaxWindows) from RIGHT TO LEFT — ONLY as many as needed!
+            const nextCrowd = {};
+            if (naturalW > avail) {
+                // Pass 1: fold rightmost inactive multi-window apps first
+                for (let r = windows.length - 1; r >= 0 && naturalW > avail; --r) {
+                    const it = windows[r];
+                    if (!it.isGroup || it.childCount > root.ungroupedMaxWindows) {
+                        continue;
+                    }
+                    if (isGroupDeployed(it)) {
+                        continue;
+                    }
+                    nextCrowd[it.groupKey] = true;
+                    const beforeW = (it.childCount * slotW) + Math.max(0, it.childCount - 1) * gap;
+                    const afterW = slotW + (Math.min(3, it.childCount) - 1) * 5;
+                    naturalW -= (beforeW - afterW);
+                }
+                // Pass 2: if still crowded even after folding all inactive apps, mark the
+                // active 2-window app as accordioned too (it stays deployed while focused
+                // and folds immediately when switching away).
+                if (naturalW > avail) {
+                    for (let r2 = windows.length - 1; r2 >= 0; --r2) {
+                        const it2 = windows[r2];
+                        if (it2.isGroup && it2.childCount <= root.ungroupedMaxWindows && !nextCrowd[it2.groupKey]) {
+                            nextCrowd[it2.groupKey] = true;
+                        }
+                    }
+                }
+            }
+
+            // Only bump crowdRevision when the set of crowd-accordioned keys changed
+            const prevKeys = Object.keys(root.crowdAccordionedMap || {}).sort().join("|");
+            const nextKeys = Object.keys(nextCrowd).sort().join("|");
+            if (prevKeys !== nextKeys) {
+                root.crowdAccordionedMap = nextCrowd;
+                root.crowdRevision += 1;
+            }
+
+            // 3. Compute exact effectiveSlotWidth directly from the resolved layout state
+            let textSlots = 0;
+            let fixedW = launchersSeen * root.launcherWidth;
+            if (totalItems > 1) {
+                fixedW += (totalItems - 1) * gap;
+            }
+            for (let k = 0; k < windows.length; ++k) {
+                const it = windows[k];
+                if (!it.isGroup) {
+                    textSlots += 1;
+                } else {
+                    const accordioned = (it.childCount > root.ungroupedMaxWindows) || Boolean(nextCrowd[it.groupKey]);
+                    const deployed = accordioned && isGroupDeployed(it);
+                    if (!accordioned) {
+                        textSlots += it.childCount;
+                        fixedW += Math.max(0, it.childCount - 1) * gap;
+                    } else if (deployed) {
+                        const vis = Math.min(it.childCount, root.maxExpandedSlots);
+                        textSlots += vis;
+                        fixedW += 2 + (it.childCount > root.maxExpandedSlots ? 28 : 0);
+                    } else {
+                        textSlots += 1;
+                        fixedW += (Math.min(3, it.childCount) - 1) * 5;
+                    }
+                }
             }
 
             if (textSlots <= 0) {
@@ -929,6 +1039,9 @@ PlasmoidItem {
                 Qt.callLater(barContainer.recalcSlotWidth);
             }
             function onMaxExpandedSlotsChanged() {
+                Qt.callLater(barContainer.recalcSlotWidth);
+            }
+            function onUngroupedMaxWindowsChanged() {
                 Qt.callLater(barContainer.recalcSlotWidth);
             }
             function onParsedLaunchersChanged() {
@@ -1016,6 +1129,8 @@ PlasmoidItem {
                     onTextPillSlotsChanged: Qt.callLater(barContainer.recalcSlotWidth)
                     onExtraFixedWidthChanged: Qt.callLater(barContainer.recalcSlotWidth)
                     onIsLauncherChanged: Qt.callLater(barContainer.recalcSlotWidth)
+                    onChildCountChanged: Qt.callLater(barContainer.recalcSlotWidth)
+                    onIsActiveChanged: Qt.callLater(barContainer.recalcSlotWidth)
                     onLauncherUrlChanged: Qt.callLater(barContainer.layoutTasks)
                     onRowIndexChanged: Qt.callLater(barContainer.layoutTasks)
                     onWidthChanged: barContainer.layoutTasks()

@@ -103,15 +103,27 @@ Item {
         }
     }
 
-    readonly property bool isExpanded: isGroup && (
+    // True when this multi-window app is acting as an Accordion:
+    //   - Always when childCount > ungroupedMaxWindows (default: 3+ windows)
+    //   - Selectively (right-to-left, only as needed) when the bar is crowded
+    readonly property bool isAccordioned: isGroup && (
+        childCount > rootController.ungroupedMaxWindows
+        || rootController.isGroupCrowdAccordioned(groupKey)
+    )
+
+    readonly property bool isExpanded: isAccordioned && (
         isActive
         || (rootController.keepLastExpanded && rootController.lastActiveGroupKey === groupKey)
     )
 
-    readonly property int visibleExpandedCount: isExpanded
-        ? Math.min(childCount, rootController.maxExpandedSlots)
+    // Renders individual child tabs when either un-accordioned (e.g. 2 windows on
+    // a spacious bar) OR when an Accordion is deployed/focused.
+    readonly property bool showChildTabs: isGroup && (!isAccordioned || isExpanded)
+
+    readonly property int visibleExpandedCount: showChildTabs
+        ? Math.min(childCount, isAccordioned ? rootController.maxExpandedSlots : childCount)
         : 0
-    readonly property bool hasHiddenExpanded: isExpanded && childCount > rootController.maxExpandedSlots
+    readonly property bool hasHiddenExpanded: isAccordioned && isExpanded && childCount > rootController.maxExpandedSlots
     readonly property int hiddenExpandedCount: Math.max(0, childCount - rootController.maxExpandedSlots)
 
     readonly property int expandedStart: {
@@ -132,13 +144,16 @@ Item {
     // Slot contribution to barContainer's dynamic width layout
     readonly property int textPillSlots: {
         if (isLauncher) return 0;
-        if (isExpanded) return visibleExpandedCount;
+        if (showChildTabs) return visibleExpandedCount;
         return 1;
     }
 
     readonly property int extraFixedWidth: {
         if (isLauncher) return rootController.launcherWidth;
-        if (isExpanded) {
+        if (showChildTabs) {
+            if (!isAccordioned) {
+                return Math.max(0, visibleExpandedCount - 1) * rootController.slotSpacing;
+            }
             const overflowW = hasHiddenExpanded ? 28 : 0;
             return 2 + overflowW;
         }
@@ -149,7 +164,7 @@ Item {
         if (isLauncher) {
             return rootController.launcherWidth;
         }
-        if (isExpanded) {
+        if (showChildTabs) {
             return (visibleExpandedCount * rootController.effectiveSlotWidth) + extraFixedWidth;
         }
         return rootController.effectiveSlotWidth + extraFixedWidth;
@@ -241,7 +256,7 @@ Item {
     }
 
     function syncExpandedModel() {
-        if (groupSlot.isGroup && groupSlot.isExpanded && groupSlot.rowIndex >= 0) {
+        if (groupSlot.isGroup && groupSlot.showChildTabs && groupSlot.rowIndex >= 0) {
             if (expandedDelegateModel.model !== rootController.tasksModel) {
                 expandedDelegateModel.model = rootController.tasksModel;
             }
@@ -262,7 +277,7 @@ Item {
         syncMetaModel();
         syncExpandedModel();
     }
-    onIsExpandedChanged: syncExpandedModel()
+    onShowChildTabsChanged: syncExpandedModel()
     onRowIndexChanged: {
         syncMetaModel();
         syncExpandedModel();
@@ -355,18 +370,34 @@ Item {
                 );
             }
 
-            visible: index >= groupSlot.expandedStart
-                && index < (groupSlot.expandedStart + rootController.maxExpandedSlots)
+            visible: !groupSlot.isAccordioned
+                || (index >= groupSlot.expandedStart
+                    && index < (groupSlot.expandedStart + rootController.maxExpandedSlots))
             width: visible ? rootController.effectiveSlotWidth : 0
             height: accordionRow.height
 
-            // Flat full-height Breeze tab inside the Accordion (matches standalone tabs
-            // identically — no rounded square-in-a-box! Divided cleanly by a 1px hairline).
+            // Flat full-height Breeze tab:
+            //   - Inside deployed Accordion: neutral gray active tint + 1px hairlines
+            //   - Un-accordioned (e.g. 2 windows on spacious bar): exact standalone tab look
             Rectangle {
                 anchors.fill: parent
                 color: {
                     if (childPill.childUrgent) {
                         return Qt.alpha(Kirigami.Theme.neutralTextColor, 0.18);
+                    }
+                    if (!groupSlot.isAccordioned) {
+                        if (childPill.childActive) {
+                            return childMouse.containsMouse
+                                ? Qt.alpha(Kirigami.Theme.highlightColor, 0.16)
+                                : Qt.alpha(Kirigami.Theme.highlightColor, 0.11);
+                        }
+                        if (childMouse.pressed) {
+                            return Qt.alpha(Kirigami.Theme.textColor, 0.14);
+                        }
+                        if (childMouse.containsMouse) {
+                            return Qt.alpha(Kirigami.Theme.textColor, 0.09);
+                        }
+                        return Qt.alpha(Kirigami.Theme.textColor, 0.04);
                     }
                     if (childMouse.pressed) {
                         return Qt.alpha(Kirigami.Theme.textColor, 0.15);
@@ -381,15 +412,28 @@ Item {
                     }
                     return Qt.alpha(Kirigami.Theme.textColor, 0.03);
                 }
+                border.width: groupSlot.isAccordioned ? 0 : 1
+                border.color: {
+                    if (childPill.childUrgent) {
+                        return Kirigami.Theme.neutralTextColor;
+                    }
+                    if (childPill.childActive) {
+                        return Qt.alpha(Kirigami.Theme.highlightColor, 0.28);
+                    }
+                    if (childMouse.containsMouse) {
+                        return Qt.alpha(Kirigami.Theme.textColor, 0.18);
+                    }
+                    return Qt.alpha(Kirigami.Theme.textColor, 0.09);
+                }
 
                 Behavior on color {
                     ColorAnimation { duration: Kirigami.Units.shortDuration }
                 }
             }
 
-            // Crisp 1px vertical Breeze divider between adjacent Accordion tabs
+            // Crisp 1px vertical Breeze divider between adjacent tabs inside a framed Accordion
             Rectangle {
-                visible: childPill.index > groupSlot.expandedStart
+                visible: groupSlot.isAccordioned && childPill.index > groupSlot.expandedStart
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
@@ -683,7 +727,7 @@ Item {
     // =========================================================================
     Item {
         id: singleOrFoldedItem
-        visible: !groupSlot.isLauncher && !groupSlot.isExpanded
+        visible: !groupSlot.isLauncher && !groupSlot.showChildTabs
         anchors.fill: parent
 
         // Front tab (Layer 1) — flush flat Breeze tab matching stock `widgets/tasks`
@@ -1047,16 +1091,18 @@ Item {
     }
 
     // =========================================================================
-    // 4. Unfolded Accordion Group (Seamless flat Breeze tabs inside one crisp
-    //    Plasma-blue outer frame — matches standalone tab geometry identically!)
+    // 4. Child Tabs View:
+    //    - Un-accordioned (<= ungroupedMaxWindows on uncrowded bar): normal flat tabs
+    //    - Deployed Accordion: seamless flat tabs inside crisp Plasma-blue outer frame
     // =========================================================================
     Item {
         id: accordionFrame
-        visible: groupSlot.isExpanded
+        visible: groupSlot.showChildTabs
         anchors.fill: parent
 
-        // Light airy blue outer backdrop tying all unfolded tabs together
+        // Light airy blue outer backdrop tying deployed Accordion tabs together
         Rectangle {
+            visible: groupSlot.isAccordioned
             anchors.fill: parent
             color: Qt.alpha(Kirigami.Theme.highlightColor, 0.06)
         }
@@ -1064,11 +1110,11 @@ Item {
         Row {
             id: accordionRow
             anchors.fill: parent
-            anchors.leftMargin: 1
-            anchors.rightMargin: 1
+            anchors.leftMargin: groupSlot.isAccordioned ? 1 : 0
+            anchors.rightMargin: groupSlot.isAccordioned ? 1 : 0
             anchors.topMargin: 0
-            anchors.bottomMargin: 1
-            spacing: 0
+            anchors.bottomMargin: groupSlot.isAccordioned ? 1 : 0
+            spacing: groupSlot.isAccordioned ? 0 : rootController.slotSpacing
 
             Repeater {
                 model: expandedDelegateModel
@@ -1147,8 +1193,9 @@ Item {
             }
         }
 
-        // Crisp 1px Plasma-blue outer perimeter framing the Accordion (left, right, bottom)
+        // Crisp 1px Plasma-blue outer perimeter framing a deployed Accordion (left, right, bottom)
         Rectangle {
+            visible: groupSlot.isAccordioned
             z: 10
             anchors.left: parent.left
             anchors.top: parent.top
@@ -1157,6 +1204,7 @@ Item {
             color: Qt.alpha(Kirigami.Theme.highlightColor, 0.72)
         }
         Rectangle {
+            visible: groupSlot.isAccordioned
             z: 10
             anchors.right: parent.right
             anchors.top: parent.top
@@ -1165,6 +1213,7 @@ Item {
             color: Qt.alpha(Kirigami.Theme.highlightColor, 0.72)
         }
         Rectangle {
+            visible: groupSlot.isAccordioned
             z: 10
             anchors.left: parent.left
             anchors.right: parent.right
