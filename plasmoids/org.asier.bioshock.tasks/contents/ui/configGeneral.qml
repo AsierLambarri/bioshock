@@ -15,6 +15,7 @@ KCM.SimpleKCM {
     property string cfg_collapsedIndicator
     property alias cfg_showQuickView: quickViewCheck.checked
     property string cfg_middleClickAction
+    property alias cfg_ctrlClickCloses: ctrlClickCloseCheck.checked
 
     Kirigami.FormLayout {
         Item {
@@ -24,7 +25,7 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: taskWidthSpin
-            Kirigami.FormData.label: "Tab width (px, stock Narrow ≈ 196):"
+            Kirigami.FormData.label: "Tab width (px, default 216):"
             from: 110
             to: 280
             stepSize: 4
@@ -74,6 +75,11 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: quickViewCheck
             text: "Show live window preview on hover"
+        }
+
+        QQC2.CheckBox {
+            id: ctrlClickCloseCheck
+            text: "Ctrl+Click closes window tab (or entire folded Accordion)"
         }
 
         QQC2.ComboBox {

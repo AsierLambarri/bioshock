@@ -12,7 +12,7 @@
       <default>false</default>
     </entry>
     <entry name="taskWidth" type="Int">
-      <default>196</default>
+      <default>216</default>
     </entry>
     <entry name="maxExpandedSlots" type="Int">
       <default>4</default>
@@ -31,6 +31,9 @@
     </entry>
     <entry name="middleClickAction" type="String">
       <default>newInstance</default>
+    </entry>
+    <entry name="ctrlClickCloses" type="Bool">
+      <default>true</default>
     </entry>
   </group>
 </kcfg>

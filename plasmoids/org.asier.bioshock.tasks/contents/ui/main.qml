@@ -13,6 +13,10 @@ PlasmoidItem {
     // Inline taskbar widget — never collapses to a popup icon
     preferredRepresentation: fullRepresentation
 
+    // Bypass Plasma panel's top/bottom containment padding so tabs and pinned
+    // icons fill the full bar height edge-to-edge, matching vanilla taskmanager.
+    Plasmoid.constraintHints: Plasmoid.CanFillArea
+
     // --- KWin Virtual Desktop & Activity Models ---
     TaskManager.VirtualDesktopInfo {
         id: vdInfoObj
@@ -43,6 +47,50 @@ PlasmoidItem {
             return out;
         }
         return [];
+    }
+
+    function normalizeLauncherKey(url) {
+        return String(url || "")
+            .trim()
+            .toLowerCase()
+            .replace(/^applications:/, "")
+            .replace(/\?.*$/, "");
+    }
+
+    // Returns the exact configured pinned position (0 = Firefox, 1 = Konsole,
+    // 2 = Dolphin, 3 = Okular, ...) so SortAlpha on running windows never
+    // scrambles the fixed/pinned icons on the left.
+    function launcherOrderIndex(launcherUrl, appId, appName) {
+        const list = root.parsedLaunchers;
+        const normUrl = normalizeLauncherKey(launcherUrl);
+        const normId = normalizeLauncherKey(appId);
+        const normName = String(appName || "").trim().toLowerCase();
+
+        for (let i = 0; i < list.length; ++i) {
+            const entry = normalizeLauncherKey(list[i]);
+            if (entry.length === 0) continue;
+            const entryNoDesktop = entry.replace(/\.desktop$/, "");
+            const entryTail = entryNoDesktop.split(".").pop();
+
+            if (normUrl.length > 0 && (
+                normUrl === entry
+                || normUrl.endsWith("/" + entry)
+                || entry.endsWith("/" + normUrl)
+            )) {
+                return i;
+            }
+            if (normId.length > 0 && (
+                normId === entry
+                || normId === entryNoDesktop
+                || normId === entryTail
+            )) {
+                return i;
+            }
+            if (normName.length > 0 && entryTail.length > 0 && normName === entryTail) {
+                return i;
+            }
+        }
+        return 10000;
     }
 
     // Exact stock Icons-and-Text Task Manager semantics:
@@ -376,7 +424,7 @@ PlasmoidItem {
 
     // Exported for child delegates
     readonly property alias tasksModel: tasksModelObj
-    readonly property int configuredTaskWidth: Math.max(110, Math.min(280, Plasmoid.configuration.taskWidth || 196))
+    readonly property int configuredTaskWidth: Math.max(110, Math.min(280, Plasmoid.configuration.taskWidth || 216))
     readonly property int maxExpandedSlots: Math.max(2, Math.min(6, Plasmoid.configuration.maxExpandedSlots || 4))
     readonly property bool keepLastExpanded: Plasmoid.configuration.keepLastExpanded !== false
     readonly property bool stripAppName: Plasmoid.configuration.stripAppName !== false
@@ -385,7 +433,9 @@ PlasmoidItem {
     readonly property bool showCountBadge: collapsedIndicator === "badge" || collapsedIndicator === "both"
     readonly property bool showQuickView: Plasmoid.configuration.showQuickView !== false
     readonly property string middleClickAction: Plasmoid.configuration.middleClickAction || "newInstance"
-    readonly property int launcherWidth: 40
+    readonly property bool ctrlClickCloses: Plasmoid.configuration.ctrlClickCloses !== false
+    property int barHeight: 44
+    readonly property int launcherWidth: Math.max(36, barHeight)
     readonly property int slotSpacing: 2
 
     // Tracks which app group stays unfolded in the Accordion when focus leaves
@@ -484,11 +534,18 @@ PlasmoidItem {
                 openNewInstance(groupRow, isGroup, false);
             }
         } else if (middleClickAction === "close" && closable) {
-            const idx = childRow >= 0
-                ? tasksModelObj.makeModelIndex(groupRow, childRow)
-                : tasksModelObj.makeModelIndex(groupRow);
-            tasksModelObj.requestClose(idx);
+            closeTaskOrGroup(groupRow, childRow, closable);
         }
+    }
+
+    function closeTaskOrGroup(groupRow, childRow, closable) {
+        if (!closable || groupRow < 0) {
+            return;
+        }
+        const idx = childRow >= 0
+            ? tasksModelObj.makeModelIndex(groupRow, childRow)
+            : tasksModelObj.makeModelIndex(groupRow);
+        tasksModelObj.requestClose(idx);
     }
 
     function togglePin(launcherUrl, currentlyPinned) {
@@ -648,6 +705,18 @@ PlasmoidItem {
 
         property var pendingTooltipTarget: null
         property var pendingTooltipInfo: null
+        property var activeTooltipTarget: null
+        property bool useTipB: false
+        property bool switchingTip: false
+        property bool tipVisibleA: false
+        property bool tipVisibleB: false
+
+        function syncQuickViewActive() {
+            if (!switchingTip && !tipVisibleA && !tipVisibleB) {
+                quickView.active = false;
+                activeTooltipTarget = null;
+            }
+        }
 
         function applyTooltipNow(targetItem, info) {
             if (!root.showQuickView || !targetItem || !info) {
@@ -666,13 +735,32 @@ PlasmoidItem {
                 quickView.singleClosable = info.singleClosable;
 
                 const pt = targetItem.mapToItem(barContainer, 0, 0);
-                hoverToolTip.x = pt.x;
-                hoverToolTip.y = pt.y;
-                hoverToolTip.width = targetItem.width;
-                hoverToolTip.height = targetItem.height;
+                const curTip = useTipB ? hoverToolTipB : hoverToolTipA;
+                const moved = (targetItem !== activeTooltipTarget)
+                    || Math.abs(curTip.x - pt.x) > 1
+                    || Math.abs(curTip.width - targetItem.width) > 1;
+                if (moved) {
+                    useTipB = !useTipB;
+                    activeTooltipTarget = targetItem;
+                }
+
+                const nextTip = useTipB ? hoverToolTipB : hoverToolTipA;
+                const prevTip = useTipB ? hoverToolTipA : hoverToolTipB;
+                nextTip.x = pt.x;
+                nextTip.y = pt.y;
+                nextTip.width = targetItem.width;
+                nextTip.height = targetItem.height;
+
+                switchingTip = true;
                 quickView.active = true;
-                hoverToolTip.showToolTip();
+                nextTip.showToolTip();
+                if (prevTip !== nextTip) {
+                    prevTip.width = 0;
+                    prevTip.height = 0;
+                }
+                switchingTip = false;
             } catch (e) {
+                switchingTip = false;
             }
         }
 
@@ -683,7 +771,7 @@ PlasmoidItem {
             hideTooltipTimer.stop();
             pendingTooltipTarget = targetItem;
             pendingTooltipInfo = info;
-            if (quickView.active) {
+            if (quickView.active || tipVisibleA || tipVisibleB) {
                 showTooltipTimer.stop();
                 applyTooltipNow(targetItem, info);
             } else {
@@ -701,9 +789,15 @@ PlasmoidItem {
             hideTooltipTimer.stop();
             pendingTooltipTarget = null;
             pendingTooltipInfo = null;
+            activeTooltipTarget = null;
             try {
                 quickView.active = false;
-                hoverToolTip.hideImmediately();
+                hoverToolTipA.hideImmediately();
+                hoverToolTipB.hideImmediately();
+                hoverToolTipA.width = 0;
+                hoverToolTipA.height = 0;
+                hoverToolTipB.width = 0;
+                hoverToolTipB.height = 0;
             } catch (e) {
             }
         }
@@ -725,10 +819,52 @@ PlasmoidItem {
             id: hideTooltipTimer
             interval: 220
             onTriggered: {
-                if (!hoverToolTip.containsMouse && !quickView.popupHovered) {
+                if (!quickView.popupHovered && !hoverToolTipA.containsMouse && !hoverToolTipB.containsMouse) {
+                    barContainer.activeTooltipTarget = null;
                     quickView.active = false;
-                    hoverToolTip.hideToolTip();
+                    hoverToolTipA.hideToolTip();
+                    hoverToolTipB.hideToolTip();
+                    hoverToolTipA.width = 0;
+                    hoverToolTipA.height = 0;
+                    hoverToolTipB.width = 0;
+                    hoverToolTipB.height = 0;
                 }
+            }
+        }
+
+        function layoutTasks() {
+            const launchers = [];
+            const windows = [];
+            const totalItems = taskRepeater.count;
+
+            for (let i = 0; i < totalItems; ++i) {
+                const item = taskRepeater.itemAt(i);
+                if (!item) continue;
+                if (item.isLauncher) {
+                    launchers.push({
+                        item: item,
+                        rank: root.launcherOrderIndex(item.launcherUrl, item.appId, item.appName),
+                        row: i
+                    });
+                } else {
+                    windows.push({ item: item, row: i });
+                }
+            }
+
+            // Preserve exact pinned launcher order (Firefox, Konsole, Dolphin, Okular, ...)
+            // while opened windows remain sorted alphabetically by TasksModel.SortAlpha.
+            launchers.sort((a, b) => (a.rank !== b.rank) ? (a.rank - b.rank) : (a.row - b.row));
+
+            let cursorX = 0;
+            for (let l = 0; l < launchers.length; ++l) {
+                const it = launchers[l].item;
+                it.x = cursorX;
+                cursorX += it.width + root.slotSpacing;
+            }
+            for (let w = 0; w < windows.length; ++w) {
+                const it = windows[w].item;
+                it.x = cursorX;
+                cursorX += it.width + root.slotSpacing;
             }
         }
 
@@ -758,15 +894,31 @@ PlasmoidItem {
 
             if (textSlots <= 0) {
                 root.effectiveSlotWidth = root.configuredTaskWidth;
+                layoutTasks();
                 return;
             }
 
             const remaining = Math.max(0, avail - fixedW);
             const perSlot = Math.floor(remaining / textSlots);
             root.effectiveSlotWidth = Math.max(76, Math.min(root.configuredTaskWidth, perSlot));
+            layoutTasks();
         }
 
         onWidthChanged: recalcSlotWidth()
+        onHeightChanged: {
+            const h = Math.round(height);
+            if (h > 0 && root.barHeight !== h) {
+                root.barHeight = h;
+                Qt.callLater(recalcSlotWidth);
+            }
+        }
+        Component.onCompleted: {
+            const h = Math.round(height);
+            if (h > 0) {
+                root.barHeight = h;
+            }
+            Qt.callLater(recalcSlotWidth);
+        }
 
         Connections {
             target: root
@@ -779,21 +931,20 @@ PlasmoidItem {
             function onMaxExpandedSlotsChanged() {
                 Qt.callLater(barContainer.recalcSlotWidth);
             }
+            function onParsedLaunchersChanged() {
+                Qt.callLater(barContainer.layoutTasks);
+            }
         }
 
-        PlasmaCore.ToolTipArea {
-            id: hoverToolTip
-            active: root.showQuickView
-            interactive: true
-            hideOnClick: true
-            location: Plasmoid.location
-            timeout: -1
+        // Shared quickview content mounted into alternating ToolTipAreas (A/B)
+        // so libplasma's ToolTipDialog sees a new visualParent and smoothly glides
+        // directly above each newly-hovered window tab. Kept inside a hidden Item
+        // (while quickView.visible stays true) so it never paints on the bar before
+        // ToolTipDialog reparents it into the popup window.
+        Item {
+            visible: false
 
-            onToolTipVisibleChanged: (visible) => {
-                quickView.active = visible;
-            }
-
-            mainItem: TaskQuickView {
+            TaskQuickView {
                 id: quickView
                 tasksModel: tasksModelObj
                 vdInfo: vdInfoObj
@@ -809,13 +960,44 @@ PlasmoidItem {
             }
         }
 
-        Row {
+        PlasmaCore.ToolTipArea {
+            id: hoverToolTipA
+            active: root.showQuickView
+            interactive: true
+            hideOnClick: true
+            location: Plasmoid.location
+            timeout: -1
+            mainItem: quickView
+
+            onToolTipVisibleChanged: (visible) => {
+                barContainer.tipVisibleA = visible;
+                barContainer.syncQuickViewActive();
+            }
+        }
+
+        PlasmaCore.ToolTipArea {
+            id: hoverToolTipB
+            active: root.showQuickView
+            interactive: true
+            hideOnClick: true
+            location: Plasmoid.location
+            timeout: -1
+            mainItem: quickView
+
+            onToolTipVisibleChanged: (visible) => {
+                barContainer.tipVisibleB = visible;
+                barContainer.syncQuickViewActive();
+            }
+        }
+
+        Item {
             id: tasksRow
             anchors.left: parent.left
+            anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.leftMargin: 3
-            spacing: root.slotSpacing
+            clip: true
 
             Repeater {
                 id: taskRepeater
@@ -829,13 +1011,25 @@ PlasmoidItem {
                     taskData: model
                     rootController: root
                     barController: barContainer
+                    y: 0
 
                     onTextPillSlotsChanged: Qt.callLater(barContainer.recalcSlotWidth)
                     onExtraFixedWidthChanged: Qt.callLater(barContainer.recalcSlotWidth)
                     onIsLauncherChanged: Qt.callLater(barContainer.recalcSlotWidth)
+                    onLauncherUrlChanged: Qt.callLater(barContainer.layoutTasks)
+                    onRowIndexChanged: Qt.callLater(barContainer.layoutTasks)
+                    onWidthChanged: barContainer.layoutTasks()
                 }
 
                 onCountChanged: Qt.callLater(barContainer.recalcSlotWidth)
+                onItemAdded: {
+                    barContainer.layoutTasks();
+                    Qt.callLater(barContainer.recalcSlotWidth);
+                }
+                onItemRemoved: {
+                    barContainer.layoutTasks();
+                    Qt.callLater(barContainer.recalcSlotWidth);
+                }
             }
         }
     }

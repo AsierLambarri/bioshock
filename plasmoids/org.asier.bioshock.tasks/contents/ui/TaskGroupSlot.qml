@@ -6,17 +6,14 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
 
-// Single top-level entry in the Bioshock Accordion Taskbar, matched pixel-for-pixel
-// to stock KDE Plasma 6.8 `org.kde.plasma.taskmanager` (Narrow) using native Breeze
-// `widgets/tasks` FrameSvgItem surfaces, 32px icons, 1-2 line defaultFont labels,
-// and 22px clickable audio mute buttons:
-//   - Closed fixed/pinned apps: 32px icons on the left (full bar height, hover SVG only)
-//   - Single opened window: flush full-height native `widgets/tasks` tab (~196px Narrow)
-//   - Folded multi-window app: front native `widgets/tasks` tab + 1 or 2 clipped
-//     non-overlapping right-edge `widgets/tasks` peek layers (1-2-3 layers max)
-//   - Expanded active multi-window app: outer Breeze blue Accordion frame containing
-//     neutral gray native `widgets/tasks` child tabs with a thick Plasma-blue bottom line
-//     marking the active window.
+// Single top-level entry in the Bioshock Accordion Taskbar:
+//   - Closed fixed/pinned apps: full-height square icons on the left (CanFillArea)
+//   - Single opened window: flush full-height flat Breeze tab w/ 3px top indicator bar
+//   - Folded multi-window app: front flat Breeze tab + 1 or 2 clipped non-overlapping
+//     right-edge peek layers (1-2-3 layers max, zero translucency bleed)
+//   - Expanded active multi-window app: seamless flat Breeze child tabs inside one
+//     crisp 1px Plasma-blue outer frame, with a 3px Plasma-blue top bar on the active
+//     child and neutral gray top bars on inactive children.
 Item {
     id: groupSlot
 
@@ -159,6 +156,7 @@ Item {
     }
 
     implicitWidth: targetWidth
+    width: implicitWidth
     height: parent ? parent.height : 44
 
     Behavior on implicitWidth {
@@ -478,6 +476,14 @@ Item {
                         );
                         return;
                     }
+                    if ((mouse.modifiers & Qt.ControlModifier) && rootController.ctrlClickCloses) {
+                        if (mouse.modifiers & Qt.ShiftModifier) {
+                            rootController.closeTaskOrGroup(groupSlot.rowIndex, -1, groupSlot.isClosable);
+                        } else {
+                            rootController.closeTaskOrGroup(groupSlot.rowIndex, childPill.index, childPill.childClosable);
+                        }
+                        return;
+                    }
                     if (mouse.modifiers & Qt.ShiftModifier) {
                         rootController.tasksModel.requestNewInstance(idx);
                         return;
@@ -494,15 +500,15 @@ Item {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 6
-                anchors.rightMargin: 5
+                anchors.leftMargin: 7
+                anchors.rightMargin: 6
                 anchors.topMargin: 4
                 anchors.bottomMargin: 2
-                spacing: 6
+                spacing: 7
                 opacity: childPill.childMinimized ? 0.60 : 1.0
 
                 Kirigami.Icon {
-                    readonly property int iconPx: Math.min(32, Math.max(26, childPill.height - 6))
+                    readonly property int iconPx: Math.max(24, childPill.height - 8)
                     source: childPill.childIcon
                     roundToIconSize: false
                     implicitWidth: iconPx
@@ -517,12 +523,12 @@ Item {
                     Layout.fillHeight: true
                     verticalAlignment: Text.AlignVCenter
                     text: childPill.childTitle
-                    font.pointSize: Math.max(8, Kirigami.Theme.defaultFont.pointSize - 1)
+                    font.pointSize: Math.max(8.5, Kirigami.Theme.defaultFont.pointSize - 0.5)
                     color: Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
-                    lineHeight: 0.92
+                    lineHeight: 0.95
                 }
 
                 // Compact 16px clickable per-window speaker icon (no tooltip text)
@@ -587,8 +593,8 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            anchors.topMargin: 2
-            anchors.bottomMargin: 2
+            anchors.topMargin: 1
+            anchors.bottomMargin: 1
             radius: Kirigami.Units.cornerRadius
             color: launcherMouse.pressed
                 ? Qt.alpha(Kirigami.Theme.textColor, 0.14)
@@ -602,7 +608,7 @@ Item {
         }
 
         Kirigami.Icon {
-            readonly property int iconPx: Math.min(36, Math.max(28, launcherButton.height - 4))
+            readonly property int iconPx: Math.max(24, launcherButton.height - 6)
             anchors.centerIn: parent
             source: groupSlot.appIcon
             roundToIconSize: false
@@ -656,6 +662,9 @@ Item {
                         isClosable: false,
                         childCount: 0
                     });
+                    return;
+                }
+                if ((mouse.modifiers & Qt.ControlModifier) && rootController.ctrlClickCloses) {
                     return;
                 }
                 if (mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ShiftModifier)) {
@@ -803,6 +812,10 @@ Item {
                         );
                         return;
                     }
+                    if ((mouse.modifiers & Qt.ControlModifier) && rootController.ctrlClickCloses) {
+                        rootController.closeTaskOrGroup(groupSlot.rowIndex, -1, groupSlot.isClosable);
+                        return;
+                    }
                     if (mouse.modifiers & Qt.ShiftModifier) {
                         rootController.openNewInstance(groupSlot.rowIndex, groupSlot.isGroup, false);
                         return;
@@ -830,15 +843,15 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                anchors.leftMargin: 6
-                anchors.rightMargin: 5
+                anchors.leftMargin: 7
+                anchors.rightMargin: 6
                 anchors.topMargin: 4
                 anchors.bottomMargin: (groupSlot.isGroup && rootController.showSegments) ? 5 : 2
-                spacing: 7
+                spacing: 8
                 opacity: (!groupSlot.isGroup && groupSlot.isMinimized) ? 0.60 : 1.0
 
                 Item {
-                    readonly property int iconPx: Math.min(34, Math.max(26, pillBg.height - 6))
+                    readonly property int iconPx: Math.max(24, pillBg.height - 8)
                     implicitWidth: iconPx
                     implicitHeight: iconPx
                     Layout.preferredWidth: iconPx
@@ -882,12 +895,12 @@ Item {
                     text: groupSlot.isGroup
                         ? (groupSlot.bestChildTitle || rootController.cleanTitle(groupSlot.rawTitle, groupSlot.appName))
                         : rootController.cleanTitle(groupSlot.rawTitle, groupSlot.appName)
-                    font.pointSize: Math.max(8, Kirigami.Theme.defaultFont.pointSize - 1)
+                    font.pointSize: Math.max(8.5, Kirigami.Theme.defaultFont.pointSize - 0.5)
                     color: Kirigami.Theme.textColor
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
-                    lineHeight: 0.92
+                    lineHeight: 0.95
                 }
 
                 // Compact 16px clickable speaker icon (no tooltip text)
@@ -1122,7 +1135,9 @@ Item {
                     onExited: barController.scheduleTooltipHide()
                     onClicked: (mouse) => {
                         barController.hideTooltipNow();
-                        if (mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ShiftModifier)) {
+                        if ((mouse.modifiers & Qt.ControlModifier) && rootController.ctrlClickCloses) {
+                            rootController.closeTaskOrGroup(groupSlot.rowIndex, -1, groupSlot.isClosable);
+                        } else if (mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ShiftModifier)) {
                             rootController.openNewInstance(groupSlot.rowIndex, true, false);
                         } else {
                             groupSlot.cycleChild(1);
