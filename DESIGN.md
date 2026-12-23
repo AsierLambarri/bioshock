@@ -26,17 +26,17 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
 
 ### Bottom Bar Zones (Left → Right)
 
-1. **Fedora Launcher (`org.kde.plasma.kickoff`)** — Official Fedora `start-here` logo.
+1. **Bioshock Application Menu (`org.asier.bioshock.menu`)** — Keeps the exact stock Fedora `start-here` panel button and top thick active line (`DefaultCompactRepresentation`), opening a slim Fedora-KDE Breeze cascading Kicker menu with frecency-boosted KRunner search, Favorites + auto-learned **Frequent** suggestions (hybrid `KActivitiesStats` + 10-day decaying local frecency & prefix-affinity + passive window-open observer), cascading **Places ▸** submenu (1.5× hover delay), and a 5-icon Session & Power footer (**Lock · Log Out | Sleep · Restart · Shut Down**).
 2. **Bioshock Pager (`org.asier.bioshock.pager`)** — Right next to the launcher, matching stock pager height (`boxHeightPercent=100`, `boxSpacing=1`):
    - Default **3** virtual desktops in 1 horizontal row.
    - Displays **at most 3** desktops at once with neutral bordered **`‹` / `›` overflow buttons** whenever more desktops exist.
-   - **Modern Xfce styling:** Gray-on-gray boxes with darkened active desktop (`activeDarkenPercent=56`) and calm miniature window previews; optional desktop numbers off by default.
+   - **Modern Xfce styling:** Gray-on-gray boxes with darkened active desktop (`activeDarkenPercent=56`) and calm miniature window previews with desktop-scoped urgent highlights; optional desktop numbers off by default.
    - Click desktops/arrows or scroll to switch via KWin Wayland D-Bus.
-3. **Bioshock Accordion Tasks (`org.asier.bioshock.tasks`)** — Native flat Breeze task manager (`196px` Narrow tabs, 1–2 line cleaned titles, `32px` icons, all virtual desktops):
-   - Closed pinned favorites (**Firefox → Konsole → Dolphin → Okular**) sit as full-size icons on the left; launching one hides its left icon and moves it into the alphabetically sorted opened-apps section on the right.
-   - **Folded multi-window apps:** Render cleanly as 2 or 3 non-overlapping clipped stack layers (1–2–3 layers max, no bottom dashes/count badges) showing the most recently used window's cleaned title and a single mute/unmute-all speaker icon if any window plays audio.
-   - **Expanded active multi-window app:** Unfolds inline (up to 4 tabs + `+N` overflow) as flush flat Breeze tabs inside a crisp `1px` Plasma-blue outer frame, with a `3px` top indicator bar (blue = active, gray = inactive) and per-window clickable speaker icons matched to the actual playing window.
-   - Live Wayland PipeWire hover window quickviews + middle-click / `Shift+click` new instance + native Right-click Configure GUI.
+3. **Bioshock Accordion Tasks (`org.asier.bioshock.tasks`)** — Native full-height (`CanFillArea`) flat Breeze task manager (`216px` tabs, 1–2 line cleaned titles, `36–38px` icons, all virtual desktops):
+   - Closed pinned favorites (**Firefox → Konsole → Dolphin → Okular**) stay in fixed pinned order on the left; launching one hides its left icon and moves it into the alphabetically sorted opened-apps section on the right.
+   - **Smart selective Accordion:** Up to 2 windows per app (`TASKS_UNGROUPED_MAX_WINDOWS=2`) stay as normal separate flat tabs when the bar has room, while 3+ windows become an Accordion; when the bar gets crowded, inactive 2-window apps selectively accordion from right to left (only as many as needed).
+   - **Folded & Expanded Accordions:** Folded stacks render as 2 or 3 non-overlapping clipped layers with a mute-all speaker icon; active Accordions unfold inline (up to 4 tabs + `+N` overflow) inside a crisp `1px` Plasma-blue outer frame with a `3px` top indicator bar and per-window clickable speaker icons.
+   - Gliding Wayland PipeWire hover window quickviews + middle-click / `Shift+click` new instance + `Ctrl+Click` close tab or folded Accordion + native Right-click Configure GUI.
 4. **Native Margins Separator** + **Bioshock Permanent Float (`org.asier.bioshock.floatbar`)** (0px wide in normal use; reveals pin handle in Panel Edit Mode).
 5. **Reserved extension slot** (`BOTTOM_BAR_RIGHT_WIDGETS`) + optional stripped 3rd-party tray (`BOTTOM_BAR_SHOW_APP_TRAY=false`).
 6. **Google Authenticator (`org.asier.googleauthenticator`)** — Installed via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/google-auth/main/install.sh | bash`; bar icon aligned to `19px` with matching Breeze hover highlight (`17 × 23.8` popup).
@@ -45,8 +45,8 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
    - Search filter, Starred-only header toggle, real image thumbnails & URL icons, and all 5 stock KDE row buttons on hover (**Invoke action**, **Show QR code** w/ Copy & drag-and-drop, **Edit contents**, **Remove**, **Star/Unstar**).
 8. **Bioshock Quick Settings (`org.asier.bioshock.quicksettings`)** — Displays **Wi-Fi · Volume · Battery** directly on the bar (`20px` icons, `8px` spacing):
    - **GlobalProtect VPN (`gp-vpn`)** installed via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/gp-vpn/main/install.sh | bash` and integrated inside Quick Settings; turns the bar **Wi-Fi icon Fedora-KDE blue** (`Kirigami.Theme.highlightColor`) when connected instead of adding another bar icon.
-   - **Battery icon** preserves Breeze's native green charger plug (`ColorScheme-PositiveText`) on the bar while charging/plugged in.
-   - Clicking opens one unified **KDE Breeze / Modern Xfce Quick Settings popup** (`PlasmoidHeading`, switchable Grid vs. Switch-List in Configure) with Volume, Screen Brightness, and Keyboard Backlight sliders plus Wi-Fi, Bluetooth, GlobalProtect VPN, Power Mode, Airplane Mode, Do Not Disturb, Settings, Lock, and Power controls.
+   - **Battery icon** preserves Breeze's native green charger plug (`ColorScheme-PositiveText`) on the bar while charging/plugged in, and displays live `% · time left · power draw` (`1.5W` / `11W` / `123W`) in the popup header and bar tooltip (zero background polling when closed; 1.5s sysfs refresh while open).
+   - Clicking opens one unified **KDE Breeze / Modern Xfce Quick Settings popup** (`PlasmoidHeading`, switchable Grid vs. Switch-List in Configure) with Volume, Screen Brightness (self-healing `Loader`), and Keyboard Backlight sliders plus a symmetrical 4×2 toggle grid: Wi-Fi, GlobalProtect VPN, Bluetooth, Power Mode, Airplane Mode, Dark Mode, Do Not Disturb, and **Clamshell Mode** (sets PowerDevil `LidAction=64` + `AutoSuspendAction=0` live over D-Bus so closing the lid powers down only the display while keeping tasks running).
 9. **Bioshock Notifications & Calendar (`org.asier.bioshock.datetime`)** — Far right: monochrome bell/dot + `Dec 22 16:44` (`10pt`, 24h, Monday-first week, Do Not Disturb ON by default). Clicking opens an authentic Breeze **60% / 40%** (`43 × 24` grid units) side-by-side Notifications + Calendar popup with Pin/Keep Open & DND switch.
 
 ---
@@ -67,9 +67,9 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
 ## 3. Staged Build Plan
 
 - **Stage 0 — Foundation & Rollback Safety** *(done)*: `.gitignore`, `bioshock.conf`, `SYSTEM_NOTES.md`, private backup/restore scripts (`desktop/backup.sh`, `desktop/restore.sh`).
-- **Stage 1 — Single Permanently-Floating Bottom Bar, Custom Plasmoids & Input** *(done)*: `pager`, `tasks` (Accordion), `floatbar`, `clipboard`, `quicksettings` (w/ `gp-vpn` & green charging plug), `datetime` (60/40), `google-auth` (`19px` bar icon alignment), `desktop/apply-input.sh` (natural scroll + tight hot corner), and root `curl -fsSL .../install.sh | bash` package (`install.sh` + `plasmoids/install-external.sh`).
-- **Stage 2 — Display & KWin Defaults**: Script `2880×1800 @ 155%`, `60 Hz`, default brightness, and KWin animation/shortcut polish.
-- **Stage 3 — Theme Switching & Visual Polish**: Verify Light / Dark / custom color schemes across every widget, decoration, and GTK/Qt app.
-- **Stage 4 — Login Screen (`plasmalogin`) & Lock Screen (`kscreenlocker`)**: Match wallpaper, theme, fonts, cursor, and HiDPI scale.
+- **Stage 1 — Single Permanently-Floating Bottom Bar, Custom Plasmoids, Input & HiDPI GRUB** *(done)*: `menu` (Slim Kicker + Places + Footer + Hybrid Active Learning), `pager`, `tasks` (selective right-to-left Accordion), `floatbar`, `clipboard`, `quicksettings` (w/ `gp-vpn`, green charging plug, Clamshell Mode & live power draw), `datetime` (60/40), `google-auth` (`19px` bar icon alignment), `desktop/apply-input.sh` (natural scroll + tight hot corner), `system/grub-hidpi.sh`, and root `curl -fsSL .../install.sh | bash` package (`install.sh` + `plasmoids/install-external.sh`).
+- **Stage 2 — Login Screen (`plasmalogin`) & Lock Screen (`kscreenlocker`)** *(next)*: Match wallpaper, theme, fonts, cursor, and HiDPI scale.
+- **Stage 3 — Display & KWin Defaults**: Script `2880×1800 @ 155%`, `60 Hz`, default brightness, and KWin animation/shortcut polish.
+- **Stage 4 — Theme Switching & Visual Polish**: Verify Light / Dark / custom color schemes across every widget, decoration, and GTK/Qt app.
 - **Stage 5 — Applications Polish**: Codify Konsole, Dolphin, Firefox, and Okular under `apps/`.
-- **Stage 6 — Reproducible `system/` Scripts**: Codify HiDPI GRUB and US-English + European locale scripts under `system/`.
+- **Stage 6 — Remaining `system/` Scripts**: Codify US-English + European locale script under `system/`.
