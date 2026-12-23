@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Accordion task manager in Fedora-KDE Breeze style: fixed pinned icons on the left, opened apps sorted to the right with inline active-app unfolding and cleaned titles",
+        "Icon": "preferences-system-windows",
+        "Id": "org.asier.bioshock.tasks",
+        "License": "MIT",
+        "Name": "Bioshock Accordion Tasks",
+        "Version": "0.1.1"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": []
+}
