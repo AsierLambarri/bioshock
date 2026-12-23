@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Asier"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "Slim Fedora-KDE Breeze cascading application menu with Places and session/power footer",
+        "EnabledByDefault": true,
+        "Icon": "start-here",
+        "Id": "org.asier.bioshock.menu",
+        "License": "MIT",
+        "Name": "Bioshock Application Menu",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

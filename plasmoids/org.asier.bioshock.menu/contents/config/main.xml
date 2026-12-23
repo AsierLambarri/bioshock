@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="icon" type="String">
+      <default>start-here</default>
+    </entry>
+    <entry name="menuWidthUnits" type="Int">
+      <default>14</default>
+    </entry>
+    <entry name="submenuWidthUnits" type="Int">
+      <default>14</default>
+    </entry>
+    <entry name="showAllApps" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="showPlaces" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showSwitchUser" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="activeLearning" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="frequentCount" type="Int">
+      <default>5</default>
+    </entry>
+    <entry name="favoriteApps" type="StringList">
+      <default>preferred://browser,org.kde.konsole.desktop,org.kde.dolphin.desktop,org.kde.okular.desktop,systemsettings.desktop</default>
+    </entry>
+    <entry name="favoritesPortedToKAstats" type="Bool">
+      <default>false</default>
+    </entry>
+  </group>
+</kcfg>
