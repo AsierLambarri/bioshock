@@ -27,6 +27,7 @@ Options:
   --no-backup         Skip pre-install KDE rollback snapshot (~/.local/share/kde-backups)
   --plasmoids-only    Install/upgrade Plasmoids without rebuilding the bottom panel
   --with-grub         Also apply crisp HiDPI GRUB settings (prompts for sudo)
+  --with-login        Also sync blurred desktop wallpaper to Login & Lock screens (prompts for sudo)
   --topbar            Also apply the optional top bar layout (experimental)
   --restore [STAMP]   Restore KDE Plasma/KWin config from a saved backup snapshot
   --uninstall         Remove Bioshock Plasmoids (leaves backups intact for --restore)
@@ -185,6 +186,7 @@ main() {
   local opt_backup=true
   local opt_plasmoids_only=false
   local opt_with_grub=false
+  local opt_with_login=false
   local opt_topbar=false
   local opt_restore=false
   local opt_restore_stamp=""
@@ -217,6 +219,10 @@ main() {
         ;;
       --with-grub)
         opt_with_grub=true
+        shift
+        ;;
+      --with-login)
+        opt_with_login=true
         shift
         ;;
       --topbar)
@@ -340,6 +346,12 @@ main() {
     echo ""
     echo "==> Applying HiDPI GRUB configuration (requires sudo)..."
     sudo bash "${REPO_ROOT}/system/grub-hidpi.sh"
+  fi
+
+  if [ "${opt_with_login}" = true ]; then
+    echo ""
+    echo "==> Syncing blurred desktop wallpaper to Login & Lock screens (requires sudo)..."
+    sudo bash "${REPO_ROOT}/system/apply-login.sh"
   fi
 
   echo ""
