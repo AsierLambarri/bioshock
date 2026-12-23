@@ -24,7 +24,7 @@ Kicker.SubMenu {
     // Inline drill-down stack for rare nested sub-categories inside a category
     property var navStack: []
 
-    readonly property bool hovered: subHoverHandler.hovered || itemContextMenu.visible
+    readonly property bool hovered: subHoverHandler.hovered || (itemContextMenu.status !== PlasmaExtras.Menu.Closed)
     readonly property bool showFrequentSection: isFavoritesMode
         && navStack.length === 0
         && frequentItems
@@ -115,14 +115,14 @@ Kicker.SubMenu {
         implicitWidth: width
         implicitHeight: height
 
-        PlasmaComponents.Menu {
+        PlasmaExtras.Menu {
             id: itemContextMenu
 
-            PlasmaComponents.MenuItem {
+            PlasmaExtras.MenuItem {
                 text: subDialog.ctxIsFav ? "Remove from Favorites" : "Add to Favorites"
-                icon.name: subDialog.ctxIsFav ? "list-remove" : "favorites"
+                icon: subDialog.ctxIsFav ? "list-remove" : "favorites"
                 visible: subDialog.ctxFavId.length > 0 && subDialog.rootModelRef && subDialog.rootModelRef.favoritesModel
-                onTriggered: {
+                onClicked: {
                     const favs = subDialog.rootModelRef ? subDialog.rootModelRef.favoritesModel : null;
                     if (!favs || subDialog.ctxFavId.length === 0) {
                         return;
@@ -313,7 +313,8 @@ Kicker.SubMenu {
                                         subDialog.ctxFavId = subRow.favId;
                                         subDialog.ctxIsFav = subDialog.rootModelRef.favoritesModel.isFavorite(subRow.favId);
                                         subDialog.ctxRow = subRow.index;
-                                        itemContextMenu.popup(subRow, mouse.x, mouse.y);
+                                        itemContextMenu.visualParent = subRow;
+                                        itemContextMenu.open(mouse.x, mouse.y);
                                     }
                                     return;
                                 }
@@ -424,7 +425,8 @@ Kicker.SubMenu {
                                         subDialog.ctxFavId = fId;
                                         subDialog.ctxIsFav = subDialog.rootModelRef.favoritesModel.isFavorite(fId);
                                         subDialog.ctxRow = -1;
-                                        itemContextMenu.popup(freqRow, mouse.x, mouse.y);
+                                        itemContextMenu.visualParent = freqRow;
+                                        itemContextMenu.open(mouse.x, mouse.y);
                                     }
                                     return;
                                 }

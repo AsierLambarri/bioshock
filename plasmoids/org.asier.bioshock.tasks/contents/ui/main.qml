@@ -4,6 +4,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
+import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.private.volume as PlasmaVolume
 import org.kde.taskmanager as TaskManager
 
@@ -588,30 +589,44 @@ PlasmoidItem {
 
     function openContextMenu(targetItem, info) {
         root.menuTarget = info;
-        taskContextMenu.popup(targetItem, 0, 0);
+        keepAboveMenuItem.checked = Boolean(info.isKeepAbove);
+        if (taskContextMenu.status === PlasmaExtras.Menu.Open) {
+            taskContextMenu.close();
+        }
+        taskContextMenu.visualParent = targetItem;
+        if (Plasmoid.location === PlasmaCore.Types.TopEdge) {
+            taskContextMenu.placement = PlasmaExtras.Menu.BottomPosedLeftAlignedPopup;
+        } else if (Plasmoid.location === PlasmaCore.Types.LeftEdge) {
+            taskContextMenu.placement = PlasmaExtras.Menu.RightPosedTopAlignedPopup;
+        } else if (Plasmoid.location === PlasmaCore.Types.RightEdge) {
+            taskContextMenu.placement = PlasmaExtras.Menu.LeftPosedTopAlignedPopup;
+        } else {
+            taskContextMenu.placement = PlasmaExtras.Menu.TopPosedLeftAlignedPopup;
+        }
+        taskContextMenu.openRelative();
     }
 
-    PlasmaComponents.Menu {
+    // Native QMenu (Wayland xdg_popup) so the context menu pops cleanly above
+    // the bottom bar instead of being clipped inside the 44px panel surface.
+    PlasmaExtras.Menu {
         id: taskContextMenu
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: root.menuTarget.isLauncher
-            height: visible ? implicitHeight : 0
             text: "Launch"
-            icon.name: "system-run"
-            onTriggered: {
+            icon: "system-run"
+            onClicked: {
                 if (root.menuTarget.groupRow >= 0) {
                     tasksModelObj.requestActivate(tasksModelObj.makeModelIndex(root.menuTarget.groupRow));
                 }
             }
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: !root.menuTarget.isLauncher && !root.menuTarget.isGroup
-            height: visible ? implicitHeight : 0
             text: root.menuTarget.isMinimized ? "Restore" : "Minimize"
-            icon.name: "window-minimize"
-            onTriggered: {
+            icon: "window-minimize"
+            onClicked: {
                 const idx = root.menuTarget.childRow >= 0
                     ? tasksModelObj.makeModelIndex(root.menuTarget.groupRow, root.menuTarget.childRow)
                     : tasksModelObj.makeModelIndex(root.menuTarget.groupRow);
@@ -619,12 +634,11 @@ PlasmoidItem {
             }
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: !root.menuTarget.isLauncher && !root.menuTarget.isGroup
-            height: visible ? implicitHeight : 0
             text: "Maximize / Unmaximize"
-            icon.name: "window-maximize"
-            onTriggered: {
+            icon: "window-maximize"
+            onClicked: {
                 const idx = root.menuTarget.childRow >= 0
                     ? tasksModelObj.makeModelIndex(root.menuTarget.groupRow, root.menuTarget.childRow)
                     : tasksModelObj.makeModelIndex(root.menuTarget.groupRow);
@@ -632,14 +646,14 @@ PlasmoidItem {
             }
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
+            id: keepAboveMenuItem
             visible: !root.menuTarget.isLauncher && !root.menuTarget.isGroup
-            height: visible ? implicitHeight : 0
             text: "Keep Above Others"
-            icon.name: "window-keep-above"
+            icon: "window-keep-above"
             checkable: true
             checked: root.menuTarget.isKeepAbove
-            onTriggered: {
+            onClicked: {
                 const idx = root.menuTarget.childRow >= 0
                     ? tasksModelObj.makeModelIndex(root.menuTarget.groupRow, root.menuTarget.childRow)
                     : tasksModelObj.makeModelIndex(root.menuTarget.groupRow);
@@ -647,42 +661,39 @@ PlasmoidItem {
             }
         }
 
-        PlasmaComponents.MenuSeparator {
+        PlasmaExtras.MenuItem {
+            separator: true
             visible: !root.menuTarget.isLauncher && !root.menuTarget.isGroup
-            height: visible ? implicitHeight : 0
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: !root.menuTarget.isLauncher
-            height: visible ? implicitHeight : 0
             text: "New Window"
-            icon.name: "window-new"
-            onTriggered: {
+            icon: "window-new"
+            onClicked: {
                 root.openNewInstance(root.menuTarget.groupRow, root.menuTarget.isGroup, false);
             }
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: root.menuTarget.launcherUrl.length > 0
-            height: visible ? implicitHeight : 0
             text: root.menuTarget.hasLauncher ? "Unpin from Task Manager" : "Pin to Task Manager"
-            icon.name: root.menuTarget.hasLauncher ? "window-unpin" : "window-pin"
-            onTriggered: root.togglePin(root.menuTarget.launcherUrl, root.menuTarget.hasLauncher)
+            icon: root.menuTarget.hasLauncher ? "window-unpin" : "window-pin"
+            onClicked: root.togglePin(root.menuTarget.launcherUrl, root.menuTarget.hasLauncher)
         }
 
-        PlasmaComponents.MenuSeparator {
+        PlasmaExtras.MenuItem {
+            separator: true
             visible: !root.menuTarget.isLauncher && root.menuTarget.isClosable
-            height: visible ? implicitHeight : 0
         }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             visible: !root.menuTarget.isLauncher && root.menuTarget.isClosable
-            height: visible ? implicitHeight : 0
             text: root.menuTarget.isGroup
                 ? ("Close All (" + root.menuTarget.childCount + " Windows)")
                 : "Close"
-            icon.name: "window-close"
-            onTriggered: {
+            icon: "window-close"
+            onClicked: {
                 const idx = root.menuTarget.childRow >= 0
                     ? tasksModelObj.makeModelIndex(root.menuTarget.groupRow, root.menuTarget.childRow)
                     : tasksModelObj.makeModelIndex(root.menuTarget.groupRow);
@@ -690,12 +701,14 @@ PlasmoidItem {
             }
         }
 
-        PlasmaComponents.MenuSeparator {}
+        PlasmaExtras.MenuItem {
+            separator: true
+        }
 
-        PlasmaComponents.MenuItem {
+        PlasmaExtras.MenuItem {
             text: "Configure Bioshock Tasks…"
-            icon.name: "configure"
-            onTriggered: {
+            icon: "configure"
+            onClicked: {
                 const cfgAction = Plasmoid.internalAction("configure");
                 if (cfgAction) {
                     cfgAction.trigger();
