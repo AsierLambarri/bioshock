@@ -76,7 +76,8 @@ bioshock/
 │   ├── apply-topbar.sh                    # Optional Top Bar builder
 │   └── remove-topbar.sh                   # Cleanly remove optional Top Bar
 ├── system/
-│   └── grub-hidpi.sh                      # Reproducible native HiDPI GRUB (gfxterm + 32px .pf2 font)
+│   ├── grub-hidpi.sh                      # Reproducible native HiDPI GRUB (gfxterm + 32px .pf2 font)
+│   └── apply-login.sh                     # Sync blurred desktop wallpaper to plasmalogin & kscreenlocker
 └── plasmoids/
     ├── install-plasmoids.sh               # Install/upgrade custom Bioshock Plasma 6 Plasmoids
     ├── install-external.sh                # curl-based installer for google-auth & gp-vpn + icon alignment
@@ -99,7 +100,7 @@ bioshock/
 - [x] Input & hot-corner defaults (`desktop/apply-input.sh`: dynamic natural scrolling + `ElectricBorderCornerRatio=0.05`)
 - [x] Reproducible HiDPI GRUB script (`system/grub-hidpi.sh` + `install.sh --with-grub`)
 - [x] External `curl -fsSL ... | bash` integration (`google-auth`, `gp-vpn`) & root `bioshock` `curl | bash` installer (`install.sh`)
-- [ ] Login screen (`plasmalogin`) & lock screen (`kscreenlocker`)
+- [x] Login screen (`plasmalogin`) & lock screen (`kscreenlocker`) shared blurred desktop wallpaper (`system/apply-login.sh` + `install.sh --with-login`)
 - [ ] Display & KWin defaults (`2880×1800 @ 155%`, `60 Hz`, brightness, animation speed)
 - [ ] Full Light / Dark theme polish sweep
 - [ ] Applications polish (Konsole, Dolphin, Firefox, Okular)
