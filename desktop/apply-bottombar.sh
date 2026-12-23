@@ -36,6 +36,9 @@ validate_bool "BOTTOM_BAR_ALWAYS_FLOAT" "${BOTTOM_BAR_ALWAYS_FLOAT}"
 validate_bool "BOTTOM_BAR_FLOAT_TRANSLUCENT" "${BOTTOM_BAR_FLOAT_TRANSLUCENT}"
 validate_bool "BOTTOM_BAR_FLOATING" "${BOTTOM_BAR_FLOATING}"
 validate_bool "BOTTOM_BAR_SHOW_ALL_DESKTOPS" "${BOTTOM_BAR_SHOW_ALL_DESKTOPS}"
+validate_bool "TASKS_KEEP_LAST_EXPANDED" "${TASKS_KEEP_LAST_EXPANDED}"
+validate_bool "TASKS_STRIP_APP_NAME" "${TASKS_STRIP_APP_NAME}"
+validate_bool "TASKS_SHOW_QUICKVIEW" "${TASKS_SHOW_QUICKVIEW}"
 validate_bool "BOTTOM_BAR_SHOW_APP_TRAY" "${BOTTOM_BAR_SHOW_APP_TRAY}"
 validate_bool "BOTTOM_BAR_ENABLE_GOOGLE_AUTH" "${BOTTOM_BAR_ENABLE_GOOGLE_AUTH}"
 validate_bool "BOTTOM_BAR_ENABLE_GPVPN" "${BOTTOM_BAR_ENABLE_GPVPN}"
@@ -163,6 +166,14 @@ var pagerBoxHeightPct = ${PAGER_BOX_HEIGHT_PCT};
 var pagerScrollSwitches = ${PAGER_SCROLL_SWITCHES};
 
 var tasksPlugin = "${BOTTOM_BAR_TASKS_PLUGIN}";
+var tasksMaxWidth = "${BOTTOM_BAR_TASKS_MAX_WIDTH}";
+var tasksButtonWidth = ${TASKS_BUTTON_WIDTH};
+var tasksMaxExpanded = ${TASKS_MAX_EXPANDED};
+var tasksKeepLastExpanded = ${TASKS_KEEP_LAST_EXPANDED};
+var tasksStripAppName = ${TASKS_STRIP_APP_NAME};
+var tasksCollapsedIndicator = "${TASKS_COLLAPSED_INDICATOR}";
+var tasksShowQuickView = ${TASKS_SHOW_QUICKVIEW};
+var tasksMiddleClick = "${TASKS_MIDDLE_CLICK}";
 var showOnlyCurrentDesktop = ${SHOW_ONLY_CURRENT_DESKTOP};
 var favoritesCsv = "${BOTTOM_BAR_FAVORITES}";
 
@@ -256,11 +267,22 @@ if (pager) {
     pager.reloadConfig();
 }
 
-// 3. Task Manager (icons + text by default; pinned apps + all virtual desktops)
+// 3. Task Manager (Bioshock Accordion Tasks by default; supports stock taskmanager/icontasks)
 var tasks = panel.addWidget(tasksPlugin);
 if (tasks) {
     tasks.currentConfigGroup = ["General"];
     tasks.writeConfig("showOnlyCurrentDesktop", showOnlyCurrentDesktop);
+    if (tasksPlugin === "org.asier.bioshock.tasks") {
+        tasks.writeConfig("taskWidth", tasksButtonWidth);
+        tasks.writeConfig("maxExpandedSlots", tasksMaxExpanded);
+        tasks.writeConfig("keepLastExpanded", tasksKeepLastExpanded);
+        tasks.writeConfig("stripAppName", tasksStripAppName);
+        tasks.writeConfig("collapsedIndicator", tasksCollapsedIndicator);
+        tasks.writeConfig("showQuickView", tasksShowQuickView);
+        tasks.writeConfig("middleClickAction", tasksMiddleClick);
+    } else if (tasksPlugin === "org.kde.plasma.taskmanager" && tasksMaxWidth && tasksMaxWidth.length > 0) {
+        tasks.writeConfig("taskMaxWidth", tasksMaxWidth);
+    }
     if (favoritesCsv && favoritesCsv.length > 0) {
         tasks.writeConfig("launchers", favoritesCsv);
     }
