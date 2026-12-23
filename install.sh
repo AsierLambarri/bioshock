@@ -316,6 +316,10 @@ main() {
     apply_virtual_desktops "${DESKTOPS_COUNT}" "${DESKTOPS_ROWS}"
 
     echo ""
+    echo "==> Applying input & KWin hot-corner defaults..."
+    bash "${REPO_ROOT}/desktop/apply-input.sh"
+
+    echo ""
     echo "==> Applying Bioshock Bottom Bar & Plasmoids..."
     bash "${REPO_ROOT}/desktop/apply-bottombar.sh"
 
