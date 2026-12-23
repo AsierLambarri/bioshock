@@ -17,6 +17,9 @@
     <entry name="showBatteryPercentage" type="Bool">
       <default>false</default>
     </entry>
+    <entry name="showBatteryPowerDraw" type="Bool">
+      <default>true</default>
+    </entry>
     <entry name="popupWidthUnits" type="Int">
       <default>21</default>
     </entry>
@@ -39,6 +42,9 @@
       <default>true</default>
     </entry>
     <entry name="showDoNotDisturb" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showClamshellMode" type="Bool">
       <default>true</default>
     </entry>
     <entry name="showKeyboardBacklight" type="Bool">

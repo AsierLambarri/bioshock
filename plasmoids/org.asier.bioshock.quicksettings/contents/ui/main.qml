@@ -11,7 +11,6 @@ import org.kde.plasma.private.battery as Battery
 import org.kde.plasma.networkmanagement as PlasmaNM
 import org.kde.bluezqt as BluezQt
 import org.kde.notificationmanager as NotificationManager
-import org.kde.plasma.private.sessions as Sessions
 import org.kde.plasma.workspace.dbus as DBus
 import org.kde.plasma.plasma5support as Plasma5Support
 
@@ -42,9 +41,55 @@ PlasmoidItem {
         return "audio-volume-high-symbolic";
     }
 
-    // --- Battery ---
+    // --- Battery & Live UPower EnergyRate (0 extra processes, 0 polling wakeups) ---
     Battery.BatteryControlModel {
         id: batteryModel
+    }
+
+    property real batteryEnergyRateWatts: 0.0
+
+    function syncUpowerEnergyRate() {
+        const props = upowerDeviceDbus.properties;
+        if (!props) {
+            return;
+        }
+        const rate = Number(props["EnergyRate"]);
+        if (!isNaN(rate) && rate >= 0) {
+            root.batteryEnergyRateWatts = rate;
+        }
+    }
+
+    DBus.Properties {
+        id: upowerDeviceDbus
+        busType: DBus.BusType.System
+        service: "org.freedesktop.UPower"
+        path: "/org/freedesktop/UPower/devices/DisplayDevice"
+        iface: "org.freedesktop.UPower.Device"
+
+        onRefreshed: root.syncUpowerEnergyRate()
+        onPropertiesChanged: (interfaceName, changedProperties, invalidatedProperties) => {
+            if (changedProperties && changedProperties.EnergyRate !== undefined) {
+                const rate = Number(changedProperties.EnergyRate);
+                if (!isNaN(rate) && rate >= 0) {
+                    root.batteryEnergyRateWatts = rate;
+                }
+            } else {
+                root.syncUpowerEnergyRate();
+            }
+        }
+    }
+
+    function formatPowerWatts(watts) {
+        if (!watts || isNaN(watts) || watts < 0.05) {
+            return "";
+        }
+        // Single decimal only for sub-10W (~unit consumption: 1.5W, 9.4W);
+        // whole watts from 10W upward (10W, 11W, 123W).
+        const roundedTenth = Math.round(watts * 10) / 10;
+        if (roundedTenth < 10.0) {
+            return roundedTenth.toFixed(1) + "W";
+        }
+        return Math.round(watts) + "W";
     }
 
     readonly property bool hasBattery: batteryModel.hasBatteries
@@ -52,6 +97,44 @@ PlasmoidItem {
     readonly property bool batteryPluggedIn: batteryModel.pluggedIn
     readonly property bool batteryCharging: batteryModel.state === Battery.BatteryControlModel.Charging
     readonly property bool batteryLow: hasBattery && !batteryPluggedIn && batteryPercent <= 15
+    readonly property string batteryPowerText: (Plasmoid.configuration.showBatteryPowerDraw !== false)
+        ? formatPowerWatts(batteryEnergyRateWatts)
+        : ""
+
+    // Pure-POSIX-sh sysfs battery power reader (zero external binaries forked,
+    // 0 persistent RSS). Runs ONLY on-demand: once on hover/open, and every 1.5s
+    // solely while the Quick Settings popup is open (0 polling when closed!).
+    readonly property string sysfsPowerCmd: "t=0; for b in /sys/class/power_supply/BAT*; do [ -d \"$b\" ] || continue; if [ -r \"$b/power_now\" ]; then read -r p < \"$b/power_now\"; p=${p#-}; t=$((t + p / 1000)); elif [ -r \"$b/current_now\" ] && [ -r \"$b/voltage_now\" ]; then read -r c < \"$b/current_now\"; read -r v < \"$b/voltage_now\"; c=${c#-}; v=${v#-}; t=$((t + (c / 1000) * (v / 1000) / 1000)); fi; done; printf '%d\\n' \"$t\""
+
+    function refreshSysfsPower() {
+        if (!hasBattery || Plasmoid.configuration.showBatteryPowerDraw === false) {
+            return;
+        }
+        powerDrawRunner.disconnectSource(sysfsPowerCmd);
+        powerDrawRunner.connectSource(sysfsPowerCmd);
+    }
+
+    Plasma5Support.DataSource {
+        id: powerDrawRunner
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName);
+            const mw = parseInt((data["stdout"] || "").trim(), 10);
+            if (!isNaN(mw) && mw >= 0) {
+                root.batteryEnergyRateWatts = mw / 1000.0;
+            }
+        }
+    }
+
+    Timer {
+        id: powerDrawTimer
+        interval: 1500
+        repeat: true
+        running: root.expanded && root.hasBattery && Plasmoid.configuration.showBatteryPowerDraw !== false
+        onTriggered: root.refreshSysfsPower()
+    }
 
     function paddedBatteryBucket(pct) {
         const bucket = Math.round(Math.max(0, Math.min(100, pct)) / 10) * 10;
@@ -105,15 +188,57 @@ PlasmoidItem {
         return timeStr.length > 0 ? (timeStr + " left") : "On battery";
     }
 
-    // --- Brightness & Dark Mode ---
-    Brightness.ScreenBrightnessControl {
-        id: screenBrightness
-        isSilent: true
+    readonly property string batteryHeaderText: {
+        if (!hasBattery) {
+            return "AC Power";
+        }
+        const parts = [batteryPercent + "%", batteryStatusText];
+        if (batteryPowerText.length > 0) {
+            parts.push(batteryPowerText);
+        }
+        return parts.join(" · ");
     }
 
-    Brightness.KeyboardBrightnessControl {
-        id: keyboardBrightness
-        isSilent: true
+    // --- Brightness & Dark Mode ---
+    // Hosted inside a Loader so if plasma-powerdevil ever restarts on D-Bus,
+    // ScreenBrightnessControl & KeyboardBrightnessControl can cleanly re-attach
+    // instead of leaving the brightness slider missing.
+    Loader {
+        id: powerControlsLoader
+        active: true
+        sourceComponent: Item {
+            property alias screen: screenCtrl
+            property alias keyboard: kbdCtrl
+
+            Brightness.ScreenBrightnessControl {
+                id: screenCtrl
+                isSilent: true
+            }
+
+            Brightness.KeyboardBrightnessControl {
+                id: kbdCtrl
+                isSilent: true
+            }
+        }
+    }
+
+    readonly property var screenBrightness: powerControlsLoader.item ? powerControlsLoader.item.screen : null
+    readonly property var keyboardBrightness: powerControlsLoader.item ? powerControlsLoader.item.keyboard : null
+
+    Timer {
+        id: brightnessReconnectTimer
+        interval: 400
+        repeat: false
+        onTriggered: {
+            powerControlsLoader.active = false;
+            powerControlsLoader.active = true;
+        }
+    }
+
+    function ensureBrightnessAttached() {
+        if (!screenBrightness || !screenBrightness.isBrightnessAvailable) {
+            brightnessReconnectTimer.restart();
+        }
     }
 
     // --- Network & Airplane Mode ---
@@ -484,9 +609,70 @@ PlasmoidItem {
         onTriggered: root.runGpVpnCli("revision")
     }
 
+    // --- Clamshell Mode (Lid closes display only; system stays awake for tasks) ---
+    readonly property string clamshellScript: "$HOME/.local/share/plasma/plasmoids/org.asier.bioshock.quicksettings/contents/scripts/clamshell-mode.sh"
+    property bool clamshellActive: false
+    property bool clamshellBusy: false
+
+    function runClamshell(subcmd) {
+        const cmd = "bash \"" + clamshellScript + "\" " + subcmd;
+        clamshellRunner.disconnectSource(cmd);
+        clamshellRunner.connectSource(cmd);
+    }
+
+    function refreshClamshellStatus() {
+        runClamshell("status");
+    }
+
+    function toggleClamshellMode() {
+        if (clamshellBusy) {
+            return;
+        }
+        const nextActive = !clamshellActive;
+        clamshellBusy = true;
+        clamshellActive = nextActive;
+        runClamshell(nextActive ? "on" : "off");
+    }
+
+    Plasma5Support.DataSource {
+        id: clamshellRunner
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName);
+            const isAction = (sourceName.indexOf(" on") !== -1 || sourceName.indexOf(" off") !== -1 || sourceName.indexOf(" toggle") !== -1);
+            if (isAction) {
+                root.clamshellBusy = false;
+                root.ensureBrightnessAttached();
+            }
+            const stdout = (data["stdout"] || "").trim();
+            if (!stdout) {
+                if (isAction) {
+                    root.refreshClamshellStatus();
+                }
+                return;
+            }
+            try {
+                const parsed = JSON.parse(stdout);
+                if (parsed && parsed.ok && typeof parsed.active === "boolean") {
+                    root.clamshellActive = parsed.active;
+                }
+            } catch (e) {
+            }
+        }
+    }
+
     onExpandedChanged: {
-        if (expanded && Plasmoid.configuration.showGpVpn !== false) {
-            refreshGpVpnStatus();
+        if (expanded) {
+            if (Plasmoid.configuration.showGpVpn !== false) {
+                refreshGpVpnStatus();
+            }
+            if (Plasmoid.configuration.showClamshellMode !== false) {
+                refreshClamshellStatus();
+            }
+            refreshSysfsPower();
+            ensureBrightnessAttached();
         }
     }
 
@@ -494,11 +680,9 @@ PlasmoidItem {
         if (Plasmoid.configuration.showGpVpn !== false) {
             refreshGpVpnStatus();
         }
-    }
-
-    // --- Session (Lock / Power prompt) ---
-    Sessions.SessionManagement {
-        id: sessionMgmt
+        if (Plasmoid.configuration.showClamshellMode !== false) {
+            refreshClamshellStatus();
+        }
     }
 
     function openKcm(kcmName) {
@@ -517,7 +701,10 @@ PlasmoidItem {
         }
         parts.push(audioMuted ? "Volume: Muted" : ("Volume: " + volumePercent + "%"));
         if (hasBattery) {
-            parts.push("Battery: " + batteryPercent + "% (" + batteryStatusText + ")");
+            parts.push("Battery: " + batteryHeaderText);
+        }
+        if (clamshellActive) {
+            parts.push("Clamshell: On");
         }
         return parts.join("  ·  ");
     }
@@ -625,6 +812,7 @@ PlasmoidItem {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
             cursorShape: Qt.PointingHandCursor
+            onEntered: root.refreshSysfsPower()
             onClicked: (mouse) => {
                 if (mouse.button === Qt.MiddleButton) {
                     PlasmaVolume.GlobalService.globalMuteSinks();
@@ -666,7 +854,7 @@ PlasmoidItem {
                     visible: root.hasBattery
                     flat: true
                     icon.name: root.batteryIconName
-                    text: root.batteryPercent + "% · " + root.batteryStatusText
+                    text: root.batteryHeaderText
                     PlasmaComponents.ToolTip.text: "Power Management Settings"
                     PlasmaComponents.ToolTip.visible: hovered
                     onClicked: root.openKcm("kcm_powerdevilprofilesconfig")
@@ -689,31 +877,6 @@ PlasmoidItem {
                     PlasmaComponents.ToolTip.text: "System Settings"
                     PlasmaComponents.ToolTip.visible: hovered
                     onClicked: root.openKcm("")
-                }
-
-                PlasmaComponents.ToolButton {
-                    visible: sessionMgmt.canLock
-                    icon.name: "system-lock-screen"
-                    display: PlasmaComponents.AbstractButton.IconOnly
-                    flat: true
-                    PlasmaComponents.ToolTip.text: "Lock Screen"
-                    PlasmaComponents.ToolTip.visible: hovered
-                    onClicked: {
-                        root.expanded = false;
-                        sessionMgmt.lock();
-                    }
-                }
-
-                PlasmaComponents.ToolButton {
-                    icon.name: "system-shutdown"
-                    display: PlasmaComponents.AbstractButton.IconOnly
-                    flat: true
-                    PlasmaComponents.ToolTip.text: "Power / Leave"
-                    PlasmaComponents.ToolTip.visible: hovered
-                    onClicked: {
-                        root.expanded = false;
-                        sessionMgmt.requestLogoutPrompt();
-                    }
                 }
             }
         }
@@ -798,7 +961,7 @@ PlasmoidItem {
 
                     // Screen Brightness
                     Repeater {
-                        model: screenBrightness.displays
+                        model: root.screenBrightness ? root.screenBrightness.displays : null
                         delegate: RowLayout {
                             Layout.fillWidth: true
                             spacing: Kirigami.Units.smallSpacing
@@ -823,8 +986,8 @@ PlasmoidItem {
                                 to: dispMax
                                 stepSize: Math.max(1, Math.round(dispMax / 100))
                                 onMoved: {
-                                    if (dispName.length > 0) {
-                                        screenBrightness.setBrightness(dispName, Math.round(value));
+                                    if (dispName.length > 0 && root.screenBrightness) {
+                                        root.screenBrightness.setBrightness(dispName, Math.round(value));
                                     }
                                 }
 
@@ -858,13 +1021,14 @@ PlasmoidItem {
                     // Keyboard Backlight (when supported & enabled)
                     RowLayout {
                         visible: Plasmoid.configuration.showKeyboardBacklight !== false
-                            && keyboardBrightness.isBrightnessAvailable
-                            && keyboardBrightness.brightnessMax > 0
+                            && root.keyboardBrightness !== null
+                            && root.keyboardBrightness.isBrightnessAvailable
+                            && root.keyboardBrightness.brightnessMax > 0
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.smallSpacing
 
-                        readonly property int kbdPct: keyboardBrightness.brightnessMax > 0
-                            ? Math.round((keyboardBrightness.brightness / keyboardBrightness.brightnessMax) * 100)
+                        readonly property int kbdPct: (root.keyboardBrightness && root.keyboardBrightness.brightnessMax > 0)
+                            ? Math.round((root.keyboardBrightness.brightness / root.keyboardBrightness.brightnessMax) * 100)
                             : 0
 
                         PlasmaComponents.ToolButton {
@@ -874,9 +1038,11 @@ PlasmoidItem {
                             PlasmaComponents.ToolTip.text: "Toggle Keyboard Backlight"
                             PlasmaComponents.ToolTip.visible: hovered
                             onClicked: {
-                                keyboardBrightness.brightness = keyboardBrightness.brightness > 0
-                                    ? 0
-                                    : keyboardBrightness.brightnessMax;
+                                if (root.keyboardBrightness) {
+                                    root.keyboardBrightness.brightness = root.keyboardBrightness.brightness > 0
+                                        ? 0
+                                        : root.keyboardBrightness.brightnessMax;
+                                }
                             }
                         }
 
@@ -884,14 +1050,18 @@ PlasmoidItem {
                             id: kbdSlider
                             Layout.fillWidth: true
                             from: 0
-                            to: Math.max(1, keyboardBrightness.brightnessMax)
+                            to: root.keyboardBrightness ? Math.max(1, root.keyboardBrightness.brightnessMax) : 1
                             stepSize: 1
-                            onMoved: keyboardBrightness.brightness = Math.round(value)
+                            onMoved: {
+                                if (root.keyboardBrightness) {
+                                    root.keyboardBrightness.brightness = Math.round(value);
+                                }
+                            }
 
                             Binding {
                                 target: kbdSlider
                                 property: "value"
-                                value: keyboardBrightness.brightness
+                                value: root.keyboardBrightness ? root.keyboardBrightness.brightness : 0
                                 when: !kbdSlider.pressed
                             }
                         }
@@ -918,6 +1088,16 @@ PlasmoidItem {
                 // 2A. Layout Mode: Authentic KDE Breeze 2-Column Button Grid
                 // -------------------------------------------------------------
                 GridLayout {
+                    id: toggleGrid
+                    readonly property int visibleTileCount: (Plasmoid.configuration.showWifi !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled ? 1 : 0)
+                        + (Plasmoid.configuration.showBluetooth !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showPowerProfile !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showAirplaneMode !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showDarkMode !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showDoNotDisturb !== false ? 1 : 0)
+                        + (Plasmoid.configuration.showClamshellMode !== false ? 1 : 0)
+
                     visible: !fullRoot.isListLayout
                     Layout.fillWidth: true
                     columns: 2
@@ -999,12 +1179,23 @@ PlasmoidItem {
 
                     QuickToggleTile {
                         visible: Plasmoid.configuration.showDoNotDisturb !== false
-                        Layout.columnSpan: (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled) ? 2 : 1
+                        Layout.columnSpan: (Plasmoid.configuration.showClamshellMode === false && (toggleGrid.visibleTileCount % 2 === 1)) ? 2 : 1
                         iconName: root.dndActive ? "notifications-disabled" : "notifications"
                         title: "Do Not Disturb"
                         subtitle: root.dndActive ? "Silenced" : "Off"
                         active: root.dndActive
                         onToggled: root.toggleDnd()
+                    }
+
+                    QuickToggleTile {
+                        visible: Plasmoid.configuration.showClamshellMode !== false
+                        Layout.columnSpan: (toggleGrid.visibleTileCount % 2 === 1) ? 2 : 1
+                        iconName: "computer-laptop-symbolic"
+                        title: "Clamshell Mode"
+                        subtitle: root.clamshellBusy ? "Applying…" : (root.clamshellActive ? "Keep awake" : "Off")
+                        active: root.clamshellActive
+                        available: !root.clamshellBusy
+                        onToggled: root.toggleClamshellMode()
                     }
                 }
 
@@ -1097,6 +1288,16 @@ PlasmoidItem {
                         subtitle: root.dndActive ? "Silenced" : ""
                         active: root.dndActive
                         onToggled: root.toggleDnd()
+                    }
+
+                    QuickToggleRow {
+                        visible: Plasmoid.configuration.showClamshellMode !== false
+                        iconName: "computer-laptop-symbolic"
+                        title: "Clamshell Mode"
+                        subtitle: root.clamshellBusy ? "Applying…" : (root.clamshellActive ? "Keep awake" : "")
+                        active: root.clamshellActive
+                        available: !root.clamshellBusy
+                        onToggled: root.toggleClamshellMode()
                     }
                 }
             }

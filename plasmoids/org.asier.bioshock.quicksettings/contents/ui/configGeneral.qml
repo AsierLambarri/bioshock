@@ -11,6 +11,7 @@ KCM.SimpleKCM {
     property alias cfg_barIconSize: iconSizeSpin.value
     property alias cfg_iconSpacing: iconSpacingSpin.value
     property alias cfg_showBatteryPercentage: batteryPctCheck.checked
+    property alias cfg_showBatteryPowerDraw: batteryPowerCheck.checked
     property alias cfg_popupWidthUnits: popupWidthSpin.value
 
     property alias cfg_showWifi: wifiCheck.checked
@@ -20,6 +21,7 @@ KCM.SimpleKCM {
     property alias cfg_showAirplaneMode: airplaneCheck.checked
     property alias cfg_showDarkMode: darkModeCheck.checked
     property alias cfg_showDoNotDisturb: dndCheck.checked
+    property alias cfg_showClamshellMode: clamshellCheck.checked
     property alias cfg_showKeyboardBacklight: kbdCheck.checked
 
     Kirigami.FormLayout {
@@ -66,6 +68,11 @@ KCM.SimpleKCM {
             text: "Show battery percentage next to battery icon"
         }
 
+        QQC2.CheckBox {
+            id: batteryPowerCheck
+            text: "Show live power draw (W) beside battery & time remaining"
+        }
+
         Item {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Visible Controls"
@@ -104,6 +111,11 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: dndCheck
             text: "Do Not Disturb"
+        }
+
+        QQC2.CheckBox {
+            id: clamshellCheck
+            text: "Clamshell Mode (lid closes display only; keeps tasks running)"
         }
 
         QQC2.CheckBox {
