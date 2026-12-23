@@ -26,6 +26,7 @@ Options:
   --skip-external     Skip external Plasmoid curl installers (google-auth & gp-vpn)
   --no-backup         Skip pre-install KDE rollback snapshot (~/.local/share/kde-backups)
   --plasmoids-only    Install/upgrade Plasmoids without rebuilding the bottom panel
+  --with-grub         Also apply crisp HiDPI GRUB settings (prompts for sudo)
   --topbar            Also apply the optional top bar layout (experimental)
   --restore [STAMP]   Restore KDE Plasma/KWin config from a saved backup snapshot
   --uninstall         Remove Bioshock Plasmoids (leaves backups intact for --restore)
@@ -113,7 +114,7 @@ bootstrap_repo() {
   fi
 
   chmod +x "${dest}/install.sh" 2>/dev/null || true
-  chmod +x "${dest}/desktop/"*.sh "${dest}/plasmoids/"*.sh 2>/dev/null || true
+  chmod +x "${dest}/desktop/"*.sh "${dest}/plasmoids/"*.sh "${dest}/system/"*.sh 2>/dev/null || true
 
   REPO_ROOT="${dest}"
 }
@@ -183,6 +184,7 @@ uninstall_bioshock_plasmoids() {
 main() {
   local opt_backup=true
   local opt_plasmoids_only=false
+  local opt_with_grub=false
   local opt_topbar=false
   local opt_restore=false
   local opt_restore_stamp=""
@@ -211,6 +213,10 @@ main() {
         ;;
       --plasmoids-only)
         opt_plasmoids_only=true
+        shift
+        ;;
+      --with-grub)
+        opt_with_grub=true
         shift
         ;;
       --topbar)
@@ -328,6 +334,12 @@ main() {
       echo "==> Applying optional Top Bar..."
       bash "${REPO_ROOT}/desktop/apply-topbar.sh"
     fi
+  fi
+
+  if [ "${opt_with_grub}" = true ]; then
+    echo ""
+    echo "==> Applying HiDPI GRUB configuration (requires sudo)..."
+    sudo bash "${REPO_ROOT}/system/grub-hidpi.sh"
   fi
 
   echo ""

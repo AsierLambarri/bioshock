@@ -15,7 +15,9 @@ backups/
 .env
 .env.*
 
-# Editor / OS junk
+# Editor / OS / Python bytecode junk
 .DS_Store
 *~
 *.swp
+__pycache__/
+*.pyc

@@ -35,6 +35,10 @@ validate_bool() {
 validate_bool "BOTTOM_BAR_ALWAYS_FLOAT" "${BOTTOM_BAR_ALWAYS_FLOAT}"
 validate_bool "BOTTOM_BAR_FLOAT_TRANSLUCENT" "${BOTTOM_BAR_FLOAT_TRANSLUCENT}"
 validate_bool "BOTTOM_BAR_FLOATING" "${BOTTOM_BAR_FLOATING}"
+validate_bool "MENU_SHOW_PLACES" "${MENU_SHOW_PLACES}"
+validate_bool "MENU_SHOW_ALL_APPS" "${MENU_SHOW_ALL_APPS}"
+validate_bool "MENU_SHOW_SWITCH_USER" "${MENU_SHOW_SWITCH_USER}"
+validate_bool "MENU_ACTIVE_LEARNING" "${MENU_ACTIVE_LEARNING}"
 validate_bool "BOTTOM_BAR_SHOW_ALL_DESKTOPS" "${BOTTOM_BAR_SHOW_ALL_DESKTOPS}"
 validate_bool "TASKS_KEEP_LAST_EXPANDED" "${TASKS_KEEP_LAST_EXPANDED}"
 validate_bool "TASKS_STRIP_APP_NAME" "${TASKS_STRIP_APP_NAME}"
@@ -44,6 +48,8 @@ validate_bool "BOTTOM_BAR_SHOW_APP_TRAY" "${BOTTOM_BAR_SHOW_APP_TRAY}"
 validate_bool "BOTTOM_BAR_ENABLE_GOOGLE_AUTH" "${BOTTOM_BAR_ENABLE_GOOGLE_AUTH}"
 validate_bool "BOTTOM_BAR_ENABLE_GPVPN" "${BOTTOM_BAR_ENABLE_GPVPN}"
 validate_bool "BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT" "${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT}"
+validate_bool "BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_POWER" "${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_POWER}"
+validate_bool "BOTTOM_BAR_QUICKSETTINGS_SHOW_CLAMSHELL" "${BOTTOM_BAR_QUICKSETTINGS_SHOW_CLAMSHELL}"
 validate_bool "BOTTOM_BAR_SHOW_CLIPBOARD" "${BOTTOM_BAR_SHOW_CLIPBOARD}"
 validate_bool "CLIPBOARD_SHOW_SEARCH" "${CLIPBOARD_SHOW_SEARCH}"
 validate_bool "CLIPBOARD_SHOW_ACTIONS" "${CLIPBOARD_SHOW_ACTIONS}"
@@ -156,6 +162,13 @@ var targetOffset = ${BOTTOM_BAR_OFFSET};
 
 var menuPlugin = "${BOTTOM_BAR_MENU_PLUGIN}";
 var menuIcon = "${BOTTOM_BAR_MENU_ICON}";
+var menuWidthUnits = ${MENU_WIDTH_UNITS};
+var menuSubmenuWidthUnits = ${MENU_SUBMENU_WIDTH_UNITS};
+var menuShowPlaces = ${MENU_SHOW_PLACES};
+var menuShowAllApps = ${MENU_SHOW_ALL_APPS};
+var menuShowSwitchUser = ${MENU_SHOW_SWITCH_USER};
+var menuActiveLearning = ${MENU_ACTIVE_LEARNING};
+var menuFrequentCount = ${MENU_FREQUENT_COUNT};
 
 var pagerMaxVisible = ${PAGER_MAX_VISIBLE};
 var pagerShowWindows = ${PAGER_SHOW_WINDOWS};
@@ -169,6 +182,7 @@ var pagerScrollSwitches = ${PAGER_SCROLL_SWITCHES};
 var tasksPlugin = "${BOTTOM_BAR_TASKS_PLUGIN}";
 var tasksMaxWidth = "${BOTTOM_BAR_TASKS_MAX_WIDTH}";
 var tasksButtonWidth = ${TASKS_BUTTON_WIDTH};
+var tasksUngroupedMaxWindows = ${TASKS_UNGROUPED_MAX_WINDOWS};
 var tasksMaxExpanded = ${TASKS_MAX_EXPANDED};
 var tasksKeepLastExpanded = ${TASKS_KEEP_LAST_EXPANDED};
 var tasksStripAppName = ${TASKS_STRIP_APP_NAME};
@@ -188,6 +202,8 @@ var qsLayout = "${BOTTOM_BAR_QUICKSETTINGS_LAYOUT}";
 var qsIconSize = ${BOTTOM_BAR_QUICKSETTINGS_ICON_SIZE};
 var qsIconSpacing = ${BOTTOM_BAR_QUICKSETTINGS_ICON_SPACING};
 var qsShowBatteryPct = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT};
+var qsShowBatteryPower = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_POWER};
+var qsShowClamshell = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_CLAMSHELL};
 var qsPopupWidth = ${BOTTOM_BAR_QUICKSETTINGS_POPUP_WIDTH};
 
 var showClipboard = ${BOTTOM_BAR_SHOW_CLIPBOARD};
@@ -248,7 +264,15 @@ var appMenu = panel.addWidget(menuPlugin);
 if (appMenu) {
     appMenu.currentConfigGroup = ["General"];
     appMenu.writeConfig("icon", menuIcon);
-    if (menuPlugin === "org.kde.plasma.kicker") {
+    if (menuPlugin === "org.asier.bioshock.menu") {
+        appMenu.writeConfig("menuWidthUnits", menuWidthUnits);
+        appMenu.writeConfig("submenuWidthUnits", menuSubmenuWidthUnits);
+        appMenu.writeConfig("showPlaces", menuShowPlaces);
+        appMenu.writeConfig("showAllApps", menuShowAllApps);
+        appMenu.writeConfig("showSwitchUser", menuShowSwitchUser);
+        appMenu.writeConfig("activeLearning", menuActiveLearning);
+        appMenu.writeConfig("frequentCount", menuFrequentCount);
+    } else if (menuPlugin === "org.kde.plasma.kicker") {
         appMenu.writeConfig("useCustomButtonImage", false);
     }
     appMenu.reloadConfig();
@@ -276,6 +300,7 @@ if (tasks) {
     tasks.writeConfig("showOnlyCurrentDesktop", showOnlyCurrentDesktop);
     if (tasksPlugin === "org.asier.bioshock.tasks") {
         tasks.writeConfig("taskWidth", tasksButtonWidth);
+        tasks.writeConfig("ungroupedMaxWindows", tasksUngroupedMaxWindows);
         tasks.writeConfig("maxExpandedSlots", tasksMaxExpanded);
         tasks.writeConfig("keepLastExpanded", tasksKeepLastExpanded);
         tasks.writeConfig("stripAppName", tasksStripAppName);
@@ -387,8 +412,10 @@ if (qs) {
     qs.writeConfig("barIconSize", qsIconSize);
     qs.writeConfig("iconSpacing", qsIconSpacing);
     qs.writeConfig("showBatteryPercentage", qsShowBatteryPct);
+    qs.writeConfig("showBatteryPowerDraw", qsShowBatteryPower);
     qs.writeConfig("popupWidthUnits", qsPopupWidth);
     qs.writeConfig("showGpVpn", enableGpVpn);
+    qs.writeConfig("showClamshellMode", qsShowClamshell);
     qs.reloadConfig();
 }
 
