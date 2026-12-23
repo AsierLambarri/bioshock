@@ -18,7 +18,7 @@ What this does automatically:
 3. Installs/updates the external personal Plasmoids via their official installers (configurable in [`bioshock.conf`](bioshock.conf)):
    - [`google-auth`](https://github.com/AsierLambarri/google-auth) (`curl -fsSL https://raw.githubusercontent.com/AsierLambarri/google-auth/main/install.sh | bash`) — placed directly on the bar and aligned to `19px`
    - [`gp-vpn`](https://github.com/AsierLambarri/gp-vpn) (`curl -fsSL https://raw.githubusercontent.com/AsierLambarri/gp-vpn/main/install.sh | bash`) — integrated directly into Quick Settings (turns the bar Wi-Fi icon Fedora-KDE blue when connected, without adding an extra icon)
-4. Installs all custom Bioshock QML Plasmoids, sets KWin to 3 virtual desktops (1 row), and builds the permanently-floating Bottom Bar.
+4. Installs all custom Bioshock QML Plasmoids, configures KWin virtual desktops (3 desktops, 1 row) + input/hot-corner defaults, and builds the permanently-floating Bottom Bar.
 
 ### Installer Options
 
@@ -44,7 +44,7 @@ A clean, 100% Light/Dark theme-adaptive **single permanently-floating Bottom Bar
 Left → Right:
 1. **Fedora Launcher** (`org.kde.plasma.kickoff`, `start-here` icon)
 2. **`org.asier.bioshock.pager`** — Modern Xfce-style virtual desktop pager (gray-on-gray with darkened active well, miniature windows, max 3 visible + `<` / `>` overflow arrows, click & scroll navigation)
-3. **Task Manager** (`org.kde.plasma.taskmanager`, icons + text, pinned Firefox / Konsole / Dolphin / Okular, all virtual desktops)
+3. **`org.asier.bioshock.tasks`** — Bioshock Accordion Tasks in native flat Breeze style: closed pinned favorites (`Firefox`, `Konsole`, `Dolphin`, `Okular`) sit as full-size icons on the left and move alphabetically into the opened-apps section on the right when launched; single & folded tabs use clean 1–2–3 stacked layers with cleaned 1–2 line titles and live PipeWire hover previews; active multi-window apps unfold inline inside a Plasma-blue Breeze frame with per-window clickable audio mute indicators (collapsing to mute-all when folded)
 4. **`org.asier.bioshock.floatbar`** — Keeps the bar permanently floating with configurable wallpaper gaps & opacity while maximized windows clip cleanly above it (0px wide in normal use; editable in Panel Edit Mode)
 5. **Google Authenticator** (`org.asier.googleauthenticator`) — 2FA codes right on the bar (`19px` icon, `17 × 23.8` popup)
 6. **`org.asier.bioshock.clipboard`** — Compact Klipper history menu matched to Authenticator's `17 × 23.8` size, with all 5 KDE row actions on hover (Invoke Action, QR Code, Edit, Remove, Star + Starred filter)
@@ -71,6 +71,7 @@ bioshock/
 │   ├── backup.sh                          # Private timestamped rollback snapshot (~/.local/share/kde-backups)
 │   ├── restore.sh                         # Full clean restore from a snapshot
 │   ├── apply-bottombar.sh                 # Idempotent single permanently-floating Bottom Bar builder
+│   ├── apply-input.sh                     # Dynamic KWin Wayland natural scroll + tight hot-corner ratio
 │   ├── apply-bottom-pager.sh              # Standalone helper to swap only the stock pager
 │   ├── apply-topbar.sh                    # Optional Top Bar builder
 │   └── remove-topbar.sh                   # Cleanly remove optional Top Bar
@@ -78,6 +79,7 @@ bioshock/
     ├── install-plasmoids.sh               # Install/upgrade custom Bioshock Plasma 6 Plasmoids
     ├── install-external.sh                # curl-based installer for google-auth & gp-vpn + icon alignment
     ├── org.asier.bioshock.pager/          # Max-3 modern Xfce-style workspace switcher
+    ├── org.asier.bioshock.tasks/          # Flat Breeze Accordion task manager w/ 1-2-3 stacks & per-window audio mute
     ├── org.asier.bioshock.floatbar/       # Permanent floating bar helper (gaps + opacity)
     ├── org.asier.bioshock.clipboard/      # Compact Klipper popup with Edit, QR, Action, Star, Remove
     ├── org.asier.bioshock.quicksettings/  # Unified KDE Breeze / Modern Xfce Quick Settings + GP VPN
@@ -90,7 +92,8 @@ bioshock/
 - [x] Base Fedora 45 KDE system trimmed & configured ([`SYSTEM_NOTES.md`](SYSTEM_NOTES.md))
 - [x] Repo foundation (`bioshock.conf`, `.gitignore`, `desktop/backup.sh` & `restore.sh`)
 - [x] Single permanently-floating Bottom Bar (`apply-bottombar.sh` + `org.asier.bioshock.floatbar`)
-- [x] Custom Plasmoids (`pager`, `clipboard`, `quicksettings` w/ `gp-vpn` & green charging plug, `datetime` 60/40)
+- [x] Custom Plasmoids (`pager`, `tasks` Accordion, `clipboard`, `quicksettings` w/ `gp-vpn` & green charging plug, `datetime` 60/40)
+- [x] Input & hot-corner defaults (`desktop/apply-input.sh`: dynamic natural scrolling + `ElectricBorderCornerRatio=0.05`)
 - [x] External `curl -fsSL ... | bash` integration (`google-auth`, `gp-vpn`) & root `bioshock` `curl | bash` installer (`install.sh`)
 - [ ] Display & KWin defaults (`2880×1800 @ 155%`, `60 Hz`, brightness, animation speed)
 - [ ] Full Light / Dark theme polish sweep

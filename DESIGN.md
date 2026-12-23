@@ -32,7 +32,11 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
    - Displays **at most 3** desktops at once with neutral bordered **`‹` / `›` overflow buttons** whenever more desktops exist.
    - **Modern Xfce styling:** Gray-on-gray boxes with darkened active desktop (`activeDarkenPercent=56`) and calm miniature window previews; optional desktop numbers off by default.
    - Click desktops/arrows or scroll to switch via KWin Wayland D-Bus.
-3. **Task Manager (`org.kde.plasma.taskmanager`)** — Icons + Text style, pinned favorites (**Firefox → Konsole → Dolphin → Okular**), showing open windows across **all virtual desktops**.
+3. **Bioshock Accordion Tasks (`org.asier.bioshock.tasks`)** — Native flat Breeze task manager (`196px` Narrow tabs, 1–2 line cleaned titles, `32px` icons, all virtual desktops):
+   - Closed pinned favorites (**Firefox → Konsole → Dolphin → Okular**) sit as full-size icons on the left; launching one hides its left icon and moves it into the alphabetically sorted opened-apps section on the right.
+   - **Folded multi-window apps:** Render cleanly as 2 or 3 non-overlapping clipped stack layers (1–2–3 layers max, no bottom dashes/count badges) showing the most recently used window's cleaned title and a single mute/unmute-all speaker icon if any window plays audio.
+   - **Expanded active multi-window app:** Unfolds inline (up to 4 tabs + `+N` overflow) as flush flat Breeze tabs inside a crisp `1px` Plasma-blue outer frame, with a `3px` top indicator bar (blue = active, gray = inactive) and per-window clickable speaker icons matched to the actual playing window.
+   - Live Wayland PipeWire hover window quickviews + middle-click / `Shift+click` new instance + native Right-click Configure GUI.
 4. **Native Margins Separator** + **Bioshock Permanent Float (`org.asier.bioshock.floatbar`)** (0px wide in normal use; reveals pin handle in Panel Edit Mode).
 5. **Reserved extension slot** (`BOTTOM_BAR_RIGHT_WIDGETS`) + optional stripped 3rd-party tray (`BOTTOM_BAR_SHOW_APP_TRAY=false`).
 6. **Google Authenticator (`org.asier.googleauthenticator`)** — Installed via `curl -fsSL https://raw.githubusercontent.com/AsierLambarri/google-auth/main/install.sh | bash`; bar icon aligned to `19px` with matching Breeze hover highlight (`17 × 23.8` popup).
@@ -50,7 +54,8 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
 ## 2. Workspaces, Input & Display Defaults
 
 - **Virtual desktops:** 1 horizontal row of **3** desktops (`DESKTOPS_COUNT=3`, `DESKTOPS_ROWS=1`).
-- **Touchpad:** Native Plasma 6.8 Wayland 3-finger horizontal swipe (no external gesture daemons).
+- **Input & Hot Corner (`desktop/apply-input.sh`):** Dynamic KWin Wayland natural scrolling for touchpads and external mice (`TOUCHPAD_NATURAL_SCROLL=true`, `MOUSE_NATURAL_SCROLL=true`, zero hardcoded hardware IDs) + tight top-left Overview hot corner (`KWIN_CORNER_RATIO=0.05`).
+- **Touchpad gestures:** Native Plasma 6.8 Wayland 3-finger horizontal swipe (no external gesture daemons).
 - **Display targets (upcoming stage):**
   - `2880×1800` @ **`155%`** scale
   - Default refresh rate: **`60 Hz`**
@@ -62,7 +67,7 @@ Target environment: **Fedora Linux 45 (KDE Plasma Desktop Edition)** · **Plasma
 ## 3. Staged Build Plan
 
 - **Stage 0 — Foundation & Rollback Safety** *(done)*: `.gitignore`, `bioshock.conf`, `SYSTEM_NOTES.md`, private backup/restore scripts (`desktop/backup.sh`, `desktop/restore.sh`).
-- **Stage 1 — Single Permanently-Floating Bottom Bar & Custom Plasmoids** *(done)*: `pager`, `floatbar`, `clipboard`, `quicksettings` (w/ `gp-vpn` & green charging plug), `datetime` (60/40), `google-auth` (`19px` bar icon alignment), and root `curl -fsSL .../install.sh | bash` package (`install.sh` + `plasmoids/install-external.sh`).
+- **Stage 1 — Single Permanently-Floating Bottom Bar, Custom Plasmoids & Input** *(done)*: `pager`, `tasks` (Accordion), `floatbar`, `clipboard`, `quicksettings` (w/ `gp-vpn` & green charging plug), `datetime` (60/40), `google-auth` (`19px` bar icon alignment), `desktop/apply-input.sh` (natural scroll + tight hot corner), and root `curl -fsSL .../install.sh | bash` package (`install.sh` + `plasmoids/install-external.sh`).
 - **Stage 2 — Display & KWin Defaults**: Script `2880×1800 @ 155%`, `60 Hz`, default brightness, and KWin animation/shortcut polish.
 - **Stage 3 — Theme Switching & Visual Polish**: Verify Light / Dark / custom color schemes across every widget, decoration, and GTK/Qt app.
 - **Stage 4 — Login Screen (`plasmalogin`) & Lock Screen (`kscreenlocker`)**: Match wallpaper, theme, fonts, cursor, and HiDPI scale.
