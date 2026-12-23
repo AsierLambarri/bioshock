@@ -351,8 +351,29 @@ PlasmoidItem {
                                 readonly property rect winGeo: model.Geometry ?? Qt.rect(0, 0, 0, 0)
                                 readonly property bool winActive: Boolean(model.IsActive)
                                 readonly property bool winUrgent: Boolean(model.IsDemandingAttention)
+                                // TasksModel's internal demandingAttentionSkipsFilters=true lets
+                                // urgent windows bypass filterByVirtualDesktop (for taskbars);
+                                // explicitly verify desktop membership so an urgent window only
+                                // highlights on the virtual desktop(s) it actually lives on.
+                                readonly property bool onThisDesktop: {
+                                    if (Boolean(model.IsOnAllVirtualDesktops)) {
+                                        return true;
+                                    }
+                                    const vds = model.VirtualDesktops;
+                                    if (!vds || typeof vds.length !== "number" || vds.length === 0) {
+                                        return false;
+                                    }
+                                    const target = String(desktopBox.desktopId);
+                                    for (let i = 0; i < vds.length; ++i) {
+                                        if (vds[i] === desktopBox.desktopId || String(vds[i]) === target) {
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                }
 
                                 visible: Boolean(model.IsWindow)
+                                    && onThisDesktop
                                     && !Boolean(model.IsMinimized)
                                     && !Boolean(model.SkipPager)
                                     && winGeo.width > 0
