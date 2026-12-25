@@ -1,0 +1,13 @@
+#!/bin/bash
+# Ethernet hardware switch (bioshock). No password for a local admin user (polkit rule 50-bioshock-ethernet.rules).
+#   bioshock-ethernet-switch          toggle: on if it's off, off if it's on
+#   bioshock-ethernet-switch on|off   force a state
+#   bioshock-ethernet-switch status   show the state
+case "${1:-toggle}" in
+  status) exec /usr/local/sbin/bioshock-ethernet status ;;
+  on|off) want=$1 ;;
+  toggle) if /usr/local/sbin/bioshock-ethernet status | grep -q '^Ethernet: on'; then want=off; else want=on; fi ;;
+  *) echo "usage: ${0##*/} [on|off|status]"; exit 2 ;;
+esac
+if systemctl start "bioshock-ethernet-$want.service"; then msg="Ethernet is $want"; else msg="Could not switch the Ethernet $want"; fi
+echo "$msg"; notify-send -i network-wired "Ethernet" "$msg" 2>/dev/null; true

@@ -1,0 +1,6 @@
+[Unit]
+Description=bioshock: Ethernet chip off (Quick Settings switch)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bioshock-ethernet off

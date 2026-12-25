@@ -1,0 +1,40 @@
+#!/bin/bash
+# bioshock-ethernet: switch the wired Ethernet chip fully off (removed from the PCI bus, so it uses no power) or back on.
+#   bioshock-ethernet on | off      needs root: use bioshock-ethernet-switch or the Quick Settings button (no password)
+#   bioshock-ethernet status        "Ethernet: on (<interface> <state>) | charger: plugged" (read-only, any user)
+# Installed by bioshock: sudo bash ~/bioshock/system/ethernet-switch.sh (chip address: /etc/bioshock/ethernet.conf).
+set -u
+ETH=""; PORT=""; ID=""
+. /etc/bioshock/ethernet.conf 2>/dev/null
+D=/sys/bus/pci/devices
+log() { echo "bioshock-ethernet: $*"; }
+[ -n "$ETH" ] && [ -n "$PORT" ] || { log "not configured (run: sudo bash ~/bioshock/system/ethernet-switch.sh)"; exit 1; }
+present() { [ -e "$D/$ETH" ]; }
+ac() { local s; for s in /sys/class/power_supply/*; do [ "$(cat "$s/type" 2>/dev/null)" = Mains ] && { cat "$s/online"; return; }; done; echo 1; }
+iface() { local n; for n in "$D/$ETH"/net/*; do [ -e "$n" ] && { echo "${n##*/} $(cat "$n/operstate")"; return; }; done; echo "no interface"; }
+
+eth_off() {
+  present || return 0
+  [ "$(cat "$D/$ETH/vendor") $(cat "$D/$ETH/device")" = "$ID" ] || { log "unexpected device at $ETH, not touching it"; return 1; }
+  echo 1 > "$D/$ETH/remove"
+  local i; for i in $(seq 20); do [ "$(cat "$D/$PORT/power_state" 2>/dev/null)" = D3cold ] && break; sleep 0.25; done
+  log "Ethernet off"
+}
+eth_on() {
+  present && return 0
+  case "$(cat "$D/$PORT/class" 2>/dev/null)" in 0x0604*) ;; *) log "Ethernet port $PORT not found, not touching it"; return 1 ;; esac
+  local i
+  echo on > "$D/$PORT/power/control"
+  for i in $(seq 20); do [ "$(cat "$D/$PORT/power_state")" = D0 ] && break; sleep 0.25; done; sleep 1
+  for i in $(seq 5); do echo 1 > "/sys/class/pci_bus/${ETH%:*}/rescan"; sleep 1; present && break; done
+  for i in $(seq 20); do [ -e "$D/$ETH/driver" ] && break; sleep 0.5; done
+  echo auto > "$D/$PORT/power/control"
+  if [ -e "$D/$ETH/driver" ]; then log "Ethernet on"; else log "Ethernet did not come back (a restart fixes it)"; return 1; fi
+}
+
+case "${1:-}" in
+  on|off) [ "$(id -u)" = 0 ] || { log "needs root: use bioshock-ethernet-switch"; exit 1; }
+          exec 9>/run/bioshock-ethernet.lock; flock -w 30 9; "eth_$1" ;;
+  status) echo "Ethernet: $(present && echo "on ($(iface))" || echo off) | charger: $( [ "$(ac)" = 1 ] && echo plugged || echo unplugged)" ;;
+  *) echo "usage: $0 on|off|status"; exit 2 ;;
+esac

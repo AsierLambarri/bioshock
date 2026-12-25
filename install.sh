@@ -28,6 +28,8 @@ Options:
   --plasmoids-only    Install/upgrade Plasmoids without rebuilding the bottom panel
   --with-grub         Also apply crisp HiDPI GRUB settings (prompts for sudo)
   --with-login        Also sync blurred desktop wallpaper to Login & Lock screens (prompts for sudo)
+  --with-ethernet     Also install the Ethernet hardware switch for Quick Settings (prompts for sudo;
+                      the chip must be on). Remove: sudo bash ~/bioshock/system/ethernet-switch.sh --remove
   --topbar            Also apply the optional top bar layout (experimental)
   --restore [STAMP]   Restore KDE Plasma/KWin config from a saved backup snapshot
   --uninstall         Remove Bioshock Plasmoids (leaves backups intact for --restore)
@@ -187,6 +189,7 @@ main() {
   local opt_plasmoids_only=false
   local opt_with_grub=false
   local opt_with_login=false
+  local opt_with_ethernet=false
   local opt_topbar=false
   local opt_restore=false
   local opt_restore_stamp=""
@@ -223,6 +226,10 @@ main() {
         ;;
       --with-login)
         opt_with_login=true
+        shift
+        ;;
+      --with-ethernet)
+        opt_with_ethernet=true
         shift
         ;;
       --topbar)
@@ -356,6 +363,12 @@ main() {
     echo ""
     echo "==> Syncing blurred desktop wallpaper to Login & Lock screens (requires sudo)..."
     sudo bash "${REPO_ROOT}/system/apply-login.sh"
+  fi
+
+  if [ "${opt_with_ethernet}" = true ]; then
+    echo ""
+    echo "==> Installing the Ethernet hardware switch for Quick Settings (requires sudo)..."
+    sudo bash "${REPO_ROOT}/system/ethernet-switch.sh"
   fi
 
   echo ""

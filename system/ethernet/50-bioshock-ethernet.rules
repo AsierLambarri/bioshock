@@ -1,0 +1,9 @@
+// bioshock: let the logged-in admin user switch the Ethernet chip on/off without a password: only these two services, only "start".
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "bioshock-ethernet-on.service" || action.lookup("unit") == "bioshock-ethernet-off.service") &&
+        action.lookup("verb") == "start" &&
+        subject.local && subject.active && (subject.isInGroup("wheel") || subject.isInGroup("sudo"))) {
+        return polkit.Result.YES;
+    }
+});
