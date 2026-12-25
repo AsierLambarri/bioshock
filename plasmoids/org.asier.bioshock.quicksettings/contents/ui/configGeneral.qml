@@ -15,6 +15,7 @@ KCM.SimpleKCM {
     property alias cfg_popupWidthUnits: popupWidthSpin.value
 
     property alias cfg_showWifi: wifiCheck.checked
+    property alias cfg_showEthernetSwitch: ethCheck.checked
     property alias cfg_showGpVpn: gpVpnCheck.checked
     property alias cfg_showBluetooth: btCheck.checked
     property alias cfg_showPowerProfile: powerCheck.checked
@@ -87,6 +88,11 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: gpVpnCheck
             text: "GlobalProtect VPN (turns bar Wi-Fi icon blue when active)"
+        }
+
+        QQC2.CheckBox {
+            id: ethCheck
+            text: "Ethernet hardware switch (when powershock-ethernet is installed)"
         }
 
         QQC2.CheckBox {

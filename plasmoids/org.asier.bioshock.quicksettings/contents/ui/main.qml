@@ -21,6 +21,7 @@ PlasmoidItem {
     switchWidth: Kirigami.Units.gridUnit * 12
     switchHeight: Kirigami.Units.gridUnit * 12
     preferredRepresentation: compactRepresentation
+    activationTogglesExpanded: true
 
     // --- Audio (PipeWire / PulseAudioQt) ---
     readonly property var defaultSink: PlasmaVolume.PreferredDevice.sink
@@ -48,8 +49,11 @@ PlasmoidItem {
     }
 
     property real batteryEnergyRateWatts: 0.0
+    property int upowerTimeToEmptySec: 0
+    property int upowerTimeToFullSec: 0
+    property int sysfsRemainingSec: 0
 
-    function syncUpowerEnergyRate() {
+    function syncUpowerProperties() {
         const props = upowerDeviceDbus.properties;
         if (!props) {
             return;
@@ -57,6 +61,14 @@ PlasmoidItem {
         const rate = Number(props["EnergyRate"]);
         if (!isNaN(rate) && rate >= 0) {
             root.batteryEnergyRateWatts = rate;
+        }
+        const tEmpty = Number(props["TimeToEmpty"]);
+        if (!isNaN(tEmpty) && tEmpty >= 0) {
+            root.upowerTimeToEmptySec = Math.round(tEmpty);
+        }
+        const tFull = Number(props["TimeToFull"]);
+        if (!isNaN(tFull) && tFull >= 0) {
+            root.upowerTimeToFullSec = Math.round(tFull);
         }
     }
 
@@ -67,15 +79,46 @@ PlasmoidItem {
         path: "/org/freedesktop/UPower/devices/DisplayDevice"
         iface: "org.freedesktop.UPower.Device"
 
-        onRefreshed: root.syncUpowerEnergyRate()
+        onRefreshed: root.syncUpowerProperties()
         onPropertiesChanged: (interfaceName, changedProperties, invalidatedProperties) => {
-            if (changedProperties && changedProperties.EnergyRate !== undefined) {
-                const rate = Number(changedProperties.EnergyRate);
-                if (!isNaN(rate) && rate >= 0) {
-                    root.batteryEnergyRateWatts = rate;
+            if (changedProperties) {
+                if (changedProperties.EnergyRate !== undefined) {
+                    const rate = Number(changedProperties.EnergyRate);
+                    if (!isNaN(rate) && rate >= 0) {
+                        root.batteryEnergyRateWatts = rate;
+                    }
+                }
+                if (changedProperties.TimeToEmpty !== undefined) {
+                    const tEmpty = Number(changedProperties.TimeToEmpty);
+                    if (!isNaN(tEmpty) && tEmpty >= 0) {
+                        root.upowerTimeToEmptySec = Math.round(tEmpty);
+                    }
+                }
+                if (changedProperties.TimeToFull !== undefined) {
+                    const tFull = Number(changedProperties.TimeToFull);
+                    if (!isNaN(tFull) && tFull >= 0) {
+                        root.upowerTimeToFullSec = Math.round(tFull);
+                    }
                 }
             } else {
-                root.syncUpowerEnergyRate();
+                root.syncUpowerProperties();
+            }
+        }
+    }
+
+    Connections {
+        target: batteryModel
+        function onStateChanged() {
+            if (root.expanded) {
+                root.refreshSysfsPower();
+            }
+        }
+        function onPluggedInChanged() {
+            if (root.expanded) {
+                root.refreshSysfsPower();
+                if (root.ethernetSwitchInstalled) {
+                    ethernetAcRefreshTimer.restart();
+                }
             }
         }
     }
@@ -102,13 +145,13 @@ PlasmoidItem {
         ? formatPowerWatts(batteryEnergyRateWatts)
         : ""
 
-    // Pure-POSIX-sh sysfs battery power reader (zero external binaries forked,
-    // 0 persistent RSS). Runs ONLY on-demand: once on hover/open, and every 1.5s
-    // solely while the Quick Settings popup is open (0 polling when closed!).
-    readonly property string sysfsPowerCmd: "t=0; for b in /sys/class/power_supply/BAT*; do [ -d \"$b\" ] || continue; if [ -r \"$b/power_now\" ]; then read -r p < \"$b/power_now\"; p=${p#-}; t=$((t + p / 1000)); elif [ -r \"$b/current_now\" ] && [ -r \"$b/voltage_now\" ]; then read -r c < \"$b/current_now\"; read -r v < \"$b/voltage_now\"; c=${c#-}; v=${v#-}; t=$((t + (c / 1000) * (v / 1000) / 1000)); fi; done; printf '%d\\n' \"$t\""
+    // Pure-POSIX-sh sysfs battery power + remaining-time reader (zero external
+    // binaries forked, 0 persistent RSS). Runs ONLY on-demand: once on hover/open,
+    // and every 1.5s solely while the Quick Settings popup is open (0 polling when closed!).
+    readonly property string sysfsPowerCmd: "mw=0; rem_mwh=0; rem_mah=0; rate_ma=0; for b in /sys/class/power_supply/BAT*; do [ -d \"$b\" ] || continue; st=\"\"; [ -r \"$b/status\" ] && read -r st < \"$b/status\"; if [ -r \"$b/power_now\" ]; then read -r p < \"$b/power_now\"; p=${p#-}; pmw=$((p / 1000)); mw=$((mw + pmw)); if [ -r \"$b/energy_now\" ] && [ -r \"$b/energy_full\" ]; then read -r en < \"$b/energy_now\"; read -r ef < \"$b/energy_full\"; if [ \"$st\" = \"Charging\" ] && [ \"$ef\" -gt \"$en\" ]; then rem_mwh=$((rem_mwh + (ef - en) / 1000)); elif [ \"$st\" = \"Discharging\" ] && [ \"$en\" -gt 0 ]; then rem_mwh=$((rem_mwh + en / 1000)); fi; fi; elif [ -r \"$b/current_now\" ] && [ -r \"$b/voltage_now\" ]; then read -r c < \"$b/current_now\"; read -r v < \"$b/voltage_now\"; c=${c#-}; v=${v#-}; cma=$((c / 1000)); vmv=$((v / 1000)); mw=$((mw + cma * vmv / 1000)); rate_ma=$((rate_ma + cma)); if [ -r \"$b/charge_now\" ] && [ -r \"$b/charge_full\" ]; then read -r cn < \"$b/charge_now\"; read -r cf < \"$b/charge_full\"; if [ \"$st\" = \"Charging\" ] && [ \"$cf\" -gt \"$cn\" ]; then rem_mah=$((rem_mah + (cf - cn) / 1000)); elif [ \"$st\" = \"Discharging\" ] && [ \"$cn\" -gt 0 ]; then rem_mah=$((rem_mah + cn / 1000)); fi; fi; fi; done; sec=0; if [ \"$rem_mwh\" -gt 0 ] && [ \"$mw\" -gt 0 ]; then sec=$((rem_mwh * 3600 / mw)); elif [ \"$rem_mah\" -gt 0 ] && [ \"$rate_ma\" -gt 0 ]; then sec=$((rem_mah * 3600 / rate_ma)); fi; printf '%d %d\\n' \"$mw\" \"$sec\""
 
     function refreshSysfsPower() {
-        if (!hasBattery || Plasmoid.configuration.showBatteryPowerDraw === false) {
+        if (!hasBattery) {
             return;
         }
         powerDrawRunner.disconnectSource(sysfsPowerCmd);
@@ -122,9 +165,16 @@ PlasmoidItem {
 
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName);
-            const mw = parseInt((data["stdout"] || "").trim(), 10);
+            const parts = (data["stdout"] || "").trim().split(/\s+/);
+            const mw = parts.length > 0 ? parseInt(parts[0], 10) : NaN;
             if (!isNaN(mw) && mw >= 0) {
                 root.batteryEnergyRateWatts = mw / 1000.0;
+            }
+            const sec = parts.length > 1 ? parseInt(parts[1], 10) : NaN;
+            if (!isNaN(sec) && sec > 0 && sec <= 86400) {
+                root.sysfsRemainingSec = sec;
+            } else {
+                root.sysfsRemainingSec = 0;
             }
         }
     }
@@ -133,7 +183,7 @@ PlasmoidItem {
         id: powerDrawTimer
         interval: 1500
         repeat: true
-        running: root.expanded && root.hasBattery && Plasmoid.configuration.showBatteryPowerDraw !== false
+        running: root.expanded && root.hasBattery
         onTriggered: root.refreshSysfsPower()
     }
 
@@ -172,28 +222,68 @@ PlasmoidItem {
         return mins + "m";
     }
 
+    readonly property real effectiveRemainingMsec: {
+        if (!hasBattery) {
+            return 0;
+        }
+        if (batteryCharging) {
+            if (upowerTimeToFullSec > 0) {
+                return upowerTimeToFullSec * 1000;
+            }
+            if (batteryModel.smoothedRemainingMsec > 0) {
+                return batteryModel.smoothedRemainingMsec;
+            }
+            if (batteryModel.remainingMsec > 0) {
+                return batteryModel.remainingMsec;
+            }
+            if (sysfsRemainingSec > 0) {
+                return sysfsRemainingSec * 1000;
+            }
+            return 0;
+        }
+        if (!batteryPluggedIn) {
+            if (batteryModel.smoothedRemainingMsec > 0) {
+                return batteryModel.smoothedRemainingMsec;
+            }
+            if (upowerTimeToEmptySec > 0) {
+                return upowerTimeToEmptySec * 1000;
+            }
+            if (batteryModel.remainingMsec > 0) {
+                return batteryModel.remainingMsec;
+            }
+            if (sysfsRemainingSec > 0) {
+                return sysfsRemainingSec * 1000;
+            }
+            return 0;
+        }
+        return 0;
+    }
+
     readonly property string batteryStatusText: {
         if (!hasBattery) {
             return "AC Power";
         }
-        const timeStr = formatRemainingTime(batteryModel.smoothedRemainingMsec);
         if (batteryModel.state === Battery.BatteryControlModel.FullyCharged || (batteryPluggedIn && batteryPercent >= 100)) {
-            return "Fully charged";
+            return "";
         }
+        const timeStr = formatRemainingTime(effectiveRemainingMsec);
         if (batteryCharging) {
-            return timeStr.length > 0 ? ("Charging · " + timeStr) : "Charging";
+            return timeStr.length > 0 ? (timeStr + " full") : "";
         }
         if (batteryPluggedIn) {
-            return "Plugged in";
+            return "";
         }
-        return timeStr.length > 0 ? (timeStr + " left") : "On battery";
+        return timeStr.length > 0 ? (timeStr + " left") : "";
     }
 
     readonly property string batteryHeaderText: {
         if (!hasBattery) {
             return "AC Power";
         }
-        const parts = [batteryPercent + "%", batteryStatusText];
+        const parts = [batteryPercent + "%"];
+        if (batteryStatusText.length > 0) {
+            parts.push(batteryStatusText);
+        }
         if (batteryPowerText.length > 0) {
             parts.push(batteryPowerText);
         }
@@ -390,6 +480,19 @@ PlasmoidItem {
             return "battery-profile-performance-symbolic";
         default:
             return "battery-profile-balanced-symbolic";
+        }
+    }
+
+    // Semantic Breeze accent colors for Power Mode:
+    //   Power Saver -> green | Balanced -> neutral (as is) | Performance -> orange
+    readonly property color powerProfileColor: {
+        switch (activePowerProfile) {
+        case "power-saver":
+            return Kirigami.Theme.positiveTextColor;
+        case "performance":
+            return Kirigami.Theme.neutralTextColor;
+        default:
+            return Kirigami.Theme.highlightColor;
         }
     }
 
@@ -682,10 +785,79 @@ PlasmoidItem {
         }
     }
 
+    // --- Optional Hardware Ethernet Switch (powershock-ethernet companion) ---
+    // Auto-detected only when /usr/local/sbin/powershock-ethernet is installed.
+    readonly property string ethernetStatusCmd: "if [ -x /usr/local/sbin/powershock-ethernet ]; then printf 'INSTALLED\\n'; /usr/local/sbin/powershock-ethernet status; else printf 'MISSING\\n'; fi"
+    property bool ethernetSwitchInstalled: false
+    property bool ethernetActive: false
+    property bool ethernetBusy: false
+    property string ethernetStatusLine: ""
+
+    function refreshEthernetStatus() {
+        ethernetRunner.disconnectSource(ethernetStatusCmd);
+        ethernetRunner.connectSource(ethernetStatusCmd);
+    }
+
+    function toggleEthernetSwitch() {
+        if (ethernetBusy || !ethernetSwitchInstalled) {
+            return;
+        }
+        const want = ethernetActive ? "off" : "on";
+        ethernetBusy = true;
+        ethernetActive = (want === "on");
+        const cmd = "systemctl start powershock-ethernet-" + want + ".service >/dev/null 2>&1; " + ethernetStatusCmd;
+        ethernetRunner.disconnectSource(cmd);
+        ethernetRunner.connectSource(cmd);
+    }
+
+    Timer {
+        id: ethernetAcRefreshTimer
+        interval: 2000
+        repeat: false
+        onTriggered: root.refreshEthernetStatus()
+    }
+
+    Plasma5Support.DataSource {
+        id: ethernetRunner
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName);
+            const isAction = sourceName.indexOf("systemctl start powershock-ethernet-") !== -1;
+            if (isAction) {
+                root.ethernetBusy = false;
+            }
+            const stdout = (data["stdout"] || "").trim();
+            if (!stdout) {
+                if (isAction) {
+                    root.refreshEthernetStatus();
+                }
+                return;
+            }
+            const lines = stdout.split(/\r?\n/);
+            if (lines[0].trim() === "MISSING") {
+                root.ethernetSwitchInstalled = false;
+                root.ethernetActive = false;
+                root.ethernetStatusLine = "";
+                return;
+            }
+            if (lines[0].trim() === "INSTALLED") {
+                root.ethernetSwitchInstalled = true;
+                const detail = lines.slice(1).join(" ").trim();
+                root.ethernetStatusLine = detail;
+                root.ethernetActive = /^Ethernet:\s*on\b/i.test(detail);
+            }
+        }
+    }
+
     onExpandedChanged: {
         if (expanded) {
             if (Plasmoid.configuration.showGpVpn !== false) {
                 refreshGpVpnStatus();
+            }
+            if (Plasmoid.configuration.showEthernetSwitch !== false) {
+                refreshEthernetStatus();
             }
             if (Plasmoid.configuration.showClamshellMode !== false) {
                 refreshClamshellStatus();
@@ -695,9 +867,37 @@ PlasmoidItem {
         }
     }
 
+    function applyDefaultGlobalShortcut() {
+        const desired = String(Plasmoid.configuration.defaultGlobalShortcut || "").trim();
+        if (desired.length > 0 && !Plasmoid.configuration.globalShortcutInitialized) {
+            Plasmoid.globalShortcut = desired;
+            Plasmoid.configuration.globalShortcutInitialized = true;
+        }
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onDefaultGlobalShortcutChanged() {
+            const desired = String(Plasmoid.configuration.defaultGlobalShortcut || "").trim();
+            if (desired.length > 0 && !Plasmoid.configuration.globalShortcutInitialized) {
+                Plasmoid.globalShortcut = desired;
+                Plasmoid.configuration.globalShortcutInitialized = true;
+            }
+        }
+        function onGlobalShortcutInitializedChanged() {
+            if (!Plasmoid.configuration.globalShortcutInitialized) {
+                root.applyDefaultGlobalShortcut();
+            }
+        }
+    }
+
     Component.onCompleted: {
+        Qt.callLater(root.applyDefaultGlobalShortcut);
         if (Plasmoid.configuration.showGpVpn !== false) {
             refreshGpVpnStatus();
+        }
+        if (Plasmoid.configuration.showEthernetSwitch !== false) {
+            refreshEthernetStatus();
         }
         if (Plasmoid.configuration.showClamshellMode !== false) {
             refreshClamshellStatus();
@@ -862,9 +1062,10 @@ PlasmoidItem {
         readonly property int popupUnits: Math.max(16, Plasmoid.configuration.popupWidthUnits || 19)
         readonly property bool isListLayout: (Plasmoid.configuration.layoutStyle || "grid") === "list"
 
-        Layout.minimumWidth: Kirigami.Units.gridUnit * popupUnits
-        Layout.preferredWidth: Layout.minimumWidth
-        Layout.maximumWidth: Layout.minimumWidth
+        implicitWidth: Kirigami.Units.gridUnit * popupUnits
+        Layout.minimumWidth: implicitWidth
+        Layout.preferredWidth: implicitWidth
+        Layout.maximumWidth: implicitWidth
         Layout.minimumHeight: (header ? header.implicitHeight : 0) + bodyContent.implicitHeight + Kirigami.Units.largeSpacing * 2
         Layout.preferredHeight: Layout.minimumHeight
 
@@ -877,6 +1078,7 @@ PlasmoidItem {
                     flat: true
                     icon.name: root.batteryIconName
                     text: root.batteryHeaderText
+                    Layout.maximumWidth: Math.max(0, fullRoot.implicitWidth - settingsBtn.implicitWidth - Kirigami.Units.largeSpacing * 2)
                     PlasmaComponents.ToolTip.text: "Power Management Settings"
                     PlasmaComponents.ToolTip.visible: hovered
                     onClicked: root.openKcm("kcm_powerdevilprofilesconfig")
@@ -893,6 +1095,7 @@ PlasmoidItem {
                 }
 
                 PlasmaComponents.ToolButton {
+                    id: settingsBtn
                     icon.name: "configure"
                     display: PlasmaComponents.AbstractButton.IconOnly
                     flat: true
@@ -1166,8 +1369,10 @@ PlasmoidItem {
                     // Next rows: 2-column rich Breeze toggle grid
                     GridLayout {
                         id: toggleGrid
+                        readonly property bool showEthSwitch: Plasmoid.configuration.showEthernetSwitch !== false && root.ethernetSwitchInstalled
+                        readonly property bool showVpnTile: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
                         readonly property int visibleTileCount: (Plasmoid.configuration.showWifi !== false ? 1 : 0)
-                            + (Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled ? 1 : 0)
+                            + ((showEthSwitch || showVpnTile) ? 1 : 0)
                             + (Plasmoid.configuration.showBluetooth !== false ? 1 : 0)
                             + (Plasmoid.configuration.showPowerProfile !== false ? 1 : 0)
                             + (Plasmoid.configuration.showAirplaneMode !== false ? 1 : 0)
@@ -1193,17 +1398,56 @@ PlasmoidItem {
                             onArrowClicked: root.openKcm("kcm_networkmanagement")
                         }
 
-                        QuickToggleTile {
-                            visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
-                            iconName: "security-high-symbolic"
-                            title: "GP VPN"
-                            subtitle: root.gpVpnSubtitle
-                            active: root.gpVpnConnected || root.gpVpnConnecting
-                            available: !root.gpVpnBusy
-                            hasArrow: true
-                            arrowTooltip: "GlobalProtect VPN Profiles"
-                            onToggled: root.toggleGpVpn()
-                            onArrowClicked: root.launchGpVpnHelper("profiles")
+                        // Right half of Wi-Fi row: optional ~1/4 Ethernet hardware switch
+                        // + ~3/4 GP VPN, keeping Wi-Fi's 50% width and total panel size unchanged.
+                        RowLayout {
+                            id: rightNetCell
+                            visible: toggleGrid.showEthSwitch || toggleGrid.showVpnTile
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            spacing: Kirigami.Units.smallSpacing * 1.5
+
+                            readonly property int ethTileWidth: Math.max(
+                                Math.round(Kirigami.Units.gridUnit * 1.9),
+                                Math.round((((fullRoot.implicitWidth - Kirigami.Units.largeSpacing * 2 - toggleGrid.columnSpacing) / 2) - spacing) * 0.25)
+                            )
+
+                            QuickToggleTile {
+                                visible: toggleGrid.showEthSwitch
+                                iconOnly: true
+                                Layout.fillWidth: !toggleGrid.showVpnTile
+                                Layout.minimumWidth: toggleGrid.showVpnTile ? rightNetCell.ethTileWidth : 0
+                                Layout.preferredWidth: toggleGrid.showVpnTile ? rightNetCell.ethTileWidth : 1
+                                Layout.maximumWidth: toggleGrid.showVpnTile ? rightNetCell.ethTileWidth : Number.POSITIVE_INFINITY
+                                iconName: "network-wired-activated"
+                                tooltipText: root.ethernetBusy
+                                    ? "Ethernet: Switching…"
+                                    : (root.ethernetActive
+                                        ? ("Ethernet: On" + (root.ethernetStatusLine.length > 0 ? (" — " + root.ethernetStatusLine) : ""))
+                                        : ("Ethernet: Off" + (root.ethernetStatusLine.length > 0 ? (" — " + root.ethernetStatusLine) : "")))
+                                active: root.ethernetActive
+                                activeColor: Kirigami.Theme.neutralTextColor
+                                available: !root.ethernetBusy
+                                onToggled: root.toggleEthernetSwitch()
+                            }
+
+                            QuickToggleTile {
+                                visible: toggleGrid.showVpnTile
+                                narrow: toggleGrid.showEthSwitch
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 1
+                                iconName: "security-high-symbolic"
+                                title: "GP VPN"
+                                subtitle: root.gpVpnSubtitle
+                                active: root.gpVpnConnected || root.gpVpnConnecting
+                                available: !root.gpVpnBusy
+                                hasArrow: true
+                                arrowTooltip: "GlobalProtect VPN Profiles"
+                                onToggled: root.toggleGpVpn()
+                                onArrowClicked: root.launchGpVpnHelper("profiles")
+                            }
                         }
 
                         QuickToggleTile {
@@ -1227,6 +1471,7 @@ PlasmoidItem {
                             title: "Power Mode"
                             subtitle: root.powerProfileLabel
                             active: root.activePowerProfile !== "balanced"
+                            activeColor: root.powerProfileColor
                             hasArrow: true
                             arrowTooltip: "Power Management"
                             onToggled: root.cyclePowerProfile()
@@ -1279,6 +1524,17 @@ PlasmoidItem {
                     }
 
                     QuickToggleRow {
+                        visible: Plasmoid.configuration.showEthernetSwitch !== false && root.ethernetSwitchInstalled
+                        iconName: "network-wired-activated"
+                        title: "Ethernet"
+                        subtitle: root.ethernetBusy ? "Switching…" : (root.ethernetActive ? "On" : "Off")
+                        active: root.ethernetActive
+                        activeColor: Kirigami.Theme.neutralTextColor
+                        available: !root.ethernetBusy
+                        onToggled: root.toggleEthernetSwitch()
+                    }
+
+                    QuickToggleRow {
                         visible: Plasmoid.configuration.showGpVpn !== false && root.gpVpnInstalled
                         iconName: "security-high-symbolic"
                         title: "GP VPN"
@@ -1311,6 +1567,7 @@ PlasmoidItem {
                         iconName: root.powerProfileIcon
                         title: "Power Mode"
                         active: root.activePowerProfile !== "balanced"
+                        activeColor: root.powerProfileColor
                         isCycleAction: true
                         cycleLabel: root.powerProfileLabel
                         hasArrow: true

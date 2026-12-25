@@ -13,19 +13,23 @@ Rectangle {
     property string subtitle: ""
     property string tooltipText: ""
     property bool compact: false
+    property bool iconOnly: false
+    property bool narrow: false
     property bool active: false
     property bool available: true
     property bool hasArrow: false
     property string arrowTooltip: ""
+    property color activeColor: Kirigami.Theme.highlightColor
 
     signal toggled()
     signal arrowClicked()
 
     readonly property color iconColor: active
-        ? Kirigami.Theme.highlightColor
+        ? activeColor
         : Kirigami.Theme.textColor
 
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     Layout.preferredWidth: 1
     implicitHeight: Math.round(Kirigami.Units.gridUnit * 2.45)
     radius: Kirigami.Units.cornerRadius
@@ -36,12 +40,12 @@ Rectangle {
         }
         if (active) {
             if (mainArea.pressed) {
-                return Qt.alpha(Kirigami.Theme.highlightColor, 0.28);
+                return Qt.alpha(activeColor, 0.28);
             }
             if (mainArea.containsMouse) {
-                return Qt.alpha(Kirigami.Theme.highlightColor, 0.22);
+                return Qt.alpha(activeColor, 0.22);
             }
-            return Qt.alpha(Kirigami.Theme.highlightColor, 0.16);
+            return Qt.alpha(activeColor, 0.16);
         }
         if (mainArea.pressed) {
             return Qt.alpha(Kirigami.Theme.textColor, 0.12);
@@ -58,7 +62,7 @@ Rectangle {
             return Qt.alpha(Kirigami.Theme.textColor, 0.08);
         }
         if (active) {
-            return Kirigami.Theme.highlightColor;
+            return activeColor;
         }
         if (mainArea.containsMouse || arrowArea.containsMouse) {
             return Qt.alpha(Kirigami.Theme.highlightColor, 0.55);
@@ -83,13 +87,17 @@ Rectangle {
 
             // Standard 2-column horizontal Breeze tile (icon + title + subtitle)
             RowLayout {
-                visible: !tile.compact
+                visible: !tile.compact && !tile.iconOnly
                 anchors.fill: parent
-                anchors.leftMargin: Kirigami.Units.smallSpacing * 2
-                anchors.rightMargin: tile.hasArrow
-                    ? Kirigami.Units.smallSpacing
+                anchors.leftMargin: tile.narrow
+                    ? Math.round(Kirigami.Units.smallSpacing * 1.25)
                     : Kirigami.Units.smallSpacing * 2
-                spacing: Kirigami.Units.smallSpacing * 2
+                anchors.rightMargin: tile.hasArrow
+                    ? (tile.narrow ? Math.round(Kirigami.Units.smallSpacing * 0.75) : Kirigami.Units.smallSpacing)
+                    : Kirigami.Units.smallSpacing * 2
+                spacing: tile.narrow
+                    ? Math.round(Kirigami.Units.smallSpacing * 1.25)
+                    : Kirigami.Units.smallSpacing * 2
                 opacity: tile.available ? 1.0 : 0.45
 
                 Kirigami.Icon {
@@ -128,9 +136,21 @@ Rectangle {
                 }
             }
 
+            // Icon-only compact switch tile (e.g. hardware Ethernet switch)
+            Kirigami.Icon {
+                visible: tile.iconOnly
+                anchors.centerIn: parent
+                source: tile.iconName
+                isMask: true
+                color: tile.iconColor
+                opacity: tile.available ? 1.0 : 0.45
+                implicitWidth: 20
+                implicitHeight: 20
+            }
+
             // Compact 3-column top-row Breeze tile (centered icon + crisp label)
             ColumnLayout {
-                visible: tile.compact
+                visible: tile.compact && !tile.iconOnly
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -183,14 +203,14 @@ Rectangle {
             Layout.bottomMargin: 5
             implicitWidth: 1
             color: tile.active
-                ? Qt.alpha(Kirigami.Theme.highlightColor, 0.35)
+                ? Qt.alpha(tile.activeColor, 0.35)
                 : Qt.alpha(Kirigami.Theme.textColor, 0.12)
         }
 
         Item {
             visible: tile.hasArrow
             Layout.fillHeight: true
-            implicitWidth: Math.round(Kirigami.Units.gridUnit * 1.4)
+            implicitWidth: Math.round(Kirigami.Units.gridUnit * (tile.narrow ? 1.15 : 1.4))
 
             Rectangle {
                 anchors.fill: parent

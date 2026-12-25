@@ -16,6 +16,7 @@ Rectangle {
     property string arrowTooltip: ""
     property bool isCycleAction: false
     property string cycleLabel: ""
+    property color activeColor: Kirigami.Theme.highlightColor
 
     signal toggled()
     signal arrowClicked()
@@ -47,7 +48,7 @@ Rectangle {
             source: rowItem.iconName
             isMask: true
             color: rowItem.active
-                ? Kirigami.Theme.highlightColor
+                ? rowItem.activeColor
                 : Kirigami.Theme.textColor
             implicitWidth: Kirigami.Units.iconSizes.small
             implicitHeight: Kirigami.Units.iconSizes.small
