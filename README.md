@@ -18,7 +18,7 @@ What this does automatically:
 3. Installs/updates the external personal Plasmoids via their official installers (configurable in [`bioshock.conf`](bioshock.conf)):
    - [`google-auth`](https://github.com/AsierLambarri/google-auth) (`curl -fsSL https://raw.githubusercontent.com/AsierLambarri/google-auth/main/install.sh | bash`) — placed directly on the bar and aligned to `19px`
    - [`gp-vpn`](https://github.com/AsierLambarri/gp-vpn) (`curl -fsSL https://raw.githubusercontent.com/AsierLambarri/gp-vpn/main/install.sh | bash`) — integrated directly into Quick Settings (turns the bar Wi-Fi icon Fedora-KDE blue when connected, without adding an extra icon)
-4. Installs all custom Bioshock QML Plasmoids, configures KWin virtual desktops (3 desktops, 1 row) + input/hot-corner defaults, and builds the permanently-floating Bottom Bar.
+4. Installs all custom Bioshock QML Plasmoids, configures KWin virtual desktops (3 desktops, 1 row) + input/hot-corner defaults, builds the permanently-floating Bottom Bar, and binds GNOME-style fixed-slot (`Win+1..9`, `Win+Shift+1..9`) & Quick Settings (`Win+S`) global shortcuts.
 
 ### Installer Options
 
@@ -48,7 +48,7 @@ Left → Right:
 4. **`org.asier.bioshock.floatbar`** — Keeps the bar permanently floating with configurable wallpaper gaps & opacity while maximized windows clip cleanly above it (0px wide in normal use; editable in Panel Edit Mode)
 5. **Google Authenticator** (`org.asier.googleauthenticator`) — 2FA codes right on the bar (`19px` icon, `17 × 23.8` popup)
 6. **`org.asier.bioshock.clipboard`** — Compact Klipper history menu matched to Authenticator's `17 × 23.8` size, with all 5 KDE row actions on hover (Invoke Action, QR Code, Edit, Remove, Star + Starred filter)
-7. **`org.asier.bioshock.quicksettings`** — `Wi-Fi · Volume · Battery` (with Breeze green charging plug on bar & blue Wi-Fi indicator when GlobalProtect VPN is active) opening one unified KDE Breeze / Modern Xfce Quick Settings popup (`19` grid units wide) with live battery % · time remaining · power draw (`1.5W` / `11W` / `123W`), Volume / Brightness / Keyboard Backlight sliders, a compact 3-column mode row (**Clamshell** · **Do Not Disturb** · **Stay Awake** via native PowerDevil/ScreenSaver inhibition), and a 3×2 toggle grid (Wi-Fi, GlobalProtect VPN, Bluetooth, Power Mode, Airplane Mode, Dark Mode)
+7. **`org.asier.bioshock.quicksettings`** — `Wi-Fi · Volume · Battery` (with Breeze green charging plug on bar, blue Wi-Fi indicator when GlobalProtect VPN is active, and **`Win+S`** global toggle) opening one unified KDE Breeze / Modern Xfce Quick Settings popup (`19` grid units fixed width) with an icon-only battery header (`XX% · Xh Xm left/full · X.XW`, using UPower + on-demand sysfs fallback), Volume / Brightness / Keyboard Backlight sliders, a compact 3-column mode row (**Clamshell** · **Do Not Disturb** · **Stay Awake** via native PowerDevil/ScreenSaver inhibition), and a 3×2 toggle grid (Wi-Fi, optional auto-detected `powershock-ethernet` compact orange/neutral switch alongside GlobalProtect VPN, Bluetooth, semantic-colored Power Mode [green Power Saver / neutral Balanced / orange Performance], Airplane Mode, Dark Mode)
 8. **`org.asier.bioshock.datetime`** — Unified Notifications + Calendar button (`Dec 22 16:44`, Do Not Disturb default) opening a 60/40 side-by-side Notifications + Calendar Breeze popup
 
 Every custom Bioshock Plasmoid includes a native KDE **Right-click → Configure...** GUI, and all script defaults live in [`bioshock.conf`](bioshock.conf) (override privately in an untracked `bioshock.local.conf`).
@@ -72,6 +72,7 @@ bioshock/
 │   ├── restore.sh                         # Full clean restore from a snapshot
 │   ├── apply-bottombar.sh                 # Idempotent single permanently-floating Bottom Bar builder
 │   ├── apply-input.sh                     # Dynamic KWin Wayland natural scroll + tight hot-corner ratio
+│   ├── apply-shortcuts.sh                 # GNOME-style Win+1..9 / Win+Shift+1..9 fixed-slot & Win+S shortcuts
 │   ├── apply-bottom-pager.sh              # Standalone helper to swap only the stock pager
 │   ├── apply-topbar.sh                    # Optional Top Bar builder
 │   └── remove-topbar.sh                   # Cleanly remove optional Top Bar
@@ -98,6 +99,7 @@ bioshock/
 - [x] Single permanently-floating Bottom Bar (`apply-bottombar.sh` + `org.asier.bioshock.floatbar`)
 - [x] Custom Plasmoids (`menu` w/ frecency learning, `pager`, `tasks` selective Accordion, `clipboard`, `quicksettings` w/ `gp-vpn`, Clamshell Mode & live power draw, `datetime` 60/40)
 - [x] Input & hot-corner defaults (`desktop/apply-input.sh`: dynamic natural scrolling + `ElectricBorderCornerRatio=0.05`)
+- [x] Global shortcuts (`desktop/apply-shortcuts.sh`: GNOME-style `Win+1..9` focus/cycle/launch, layout-aware `Win+Shift+1..9` new window, `Win+S` Quick Settings toggle)
 - [x] Reproducible HiDPI GRUB script (`system/grub-hidpi.sh` + `install.sh --with-grub`)
 - [x] External `curl -fsSL ... | bash` integration (`google-auth`, `gp-vpn`) & root `bioshock` `curl | bash` installer (`install.sh`)
 - [x] Login screen (`plasmalogin`) & lock screen (`kscreenlocker`) shared blurred desktop wallpaper (`system/apply-login.sh` + `install.sh --with-login`)
