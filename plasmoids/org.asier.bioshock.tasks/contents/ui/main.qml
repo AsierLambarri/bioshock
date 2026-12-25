@@ -5,6 +5,7 @@ import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.private.volume as PlasmaVolume
 import org.kde.taskmanager as TaskManager
 
@@ -559,6 +560,34 @@ PlasmoidItem {
             : tasksModelObj.makeModelIndex(groupRow);
         tasksModelObj.requestClose(idx);
     }
+
+    // Mirror current ordered pinned launchers into ~/.local/state/bioshock/pinned-slots.json
+    // so Meta+1..9 global shortcuts immediately track live Pin/Unpin/Configure changes.
+    readonly property string slotLauncherScript: "$HOME/.local/share/plasma/plasmoids/org.asier.bioshock.tasks/contents/scripts/launch-pinned-slot.py"
+
+    function shellQuote(val) {
+        return "'" + String(val || "").replace(/'/g, "'\\''") + "'";
+    }
+
+    function syncPinnedSlotsState() {
+        const list = root.parsedLaunchers || [];
+        let cmd = "python3 -B \"" + slotLauncherScript + "\" --sync";
+        for (let i = 0; i < list.length; ++i) {
+            cmd += " " + shellQuote(list[i]);
+        }
+        pinnedSlotsSyncRunner.disconnectSource(cmd);
+        pinnedSlotsSyncRunner.connectSource(cmd);
+    }
+
+    Plasma5Support.DataSource {
+        id: pinnedSlotsSyncRunner
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName) { disconnectSource(sourceName); }
+    }
+
+    onParsedLaunchersChanged: Qt.callLater(root.syncPinnedSlotsState)
+    Component.onCompleted: Qt.callLater(root.syncPinnedSlotsState)
 
     function togglePin(launcherUrl, currentlyPinned) {
         if (!launcherUrl || launcherUrl.length === 0) {

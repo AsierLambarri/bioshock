@@ -206,7 +206,9 @@ var qsShowBatteryPct = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_PCT};
 var qsShowBatteryPower = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_BATTERY_POWER};
 var qsShowClamshell = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_CLAMSHELL};
 var qsShowStayAwake = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_STAY_AWAKE};
+var qsShowEthernet = ${BOTTOM_BAR_QUICKSETTINGS_SHOW_ETHERNET};
 var qsPopupWidth = ${BOTTOM_BAR_QUICKSETTINGS_POPUP_WIDTH};
+var qsShortcut = "${SHORTCUT_QUICKSETTINGS}";
 
 var showClipboard = ${BOTTOM_BAR_SHOW_CLIPBOARD};
 var clipIconSize = ${CLIPBOARD_ICON_SIZE};
@@ -417,9 +419,17 @@ if (qs) {
     qs.writeConfig("showBatteryPowerDraw", qsShowBatteryPower);
     qs.writeConfig("popupWidthUnits", qsPopupWidth);
     qs.writeConfig("showGpVpn", enableGpVpn);
+    qs.writeConfig("showEthernetSwitch", qsShowEthernet);
     qs.writeConfig("showClamshellMode", qsShowClamshell);
     qs.writeConfig("showStayAwake", qsShowStayAwake);
+    if (qsShortcut && qsShortcut.length > 0) {
+        qs.writeConfig("defaultGlobalShortcut", qsShortcut);
+        qs.writeConfig("globalShortcutInitialized", false);
+    }
     qs.reloadConfig();
+    if (qsShortcut && qsShortcut.length > 0) {
+        try { qs.globalShortcut = qsShortcut; } catch (e) {}
+    }
 }
 
 // 8. Unified 65/35 Notifications + Calendar (or separate fallback widgets)

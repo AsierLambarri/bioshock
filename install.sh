@@ -335,6 +335,10 @@ main() {
     echo "==> Applying Bioshock Bottom Bar & Plasmoids..."
     bash "${REPO_ROOT}/desktop/apply-bottombar.sh"
 
+    echo ""
+    echo "==> Configuring fixed-slot (Meta+1..9 / Meta+Shift+1..9) & Quick Settings shortcuts..."
+    bash "${REPO_ROOT}/desktop/apply-shortcuts.sh"
+
     if [ "${opt_topbar}" = true ]; then
       echo ""
       echo "==> Applying optional Top Bar..."
