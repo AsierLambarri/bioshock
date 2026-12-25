@@ -785,9 +785,9 @@ PlasmoidItem {
         }
     }
 
-    // --- Optional Hardware Ethernet Switch (powershock-ethernet companion) ---
-    // Auto-detected only when /usr/local/sbin/powershock-ethernet is installed.
-    readonly property string ethernetStatusCmd: "if [ -x /usr/local/sbin/powershock-ethernet ]; then printf 'INSTALLED\\n'; /usr/local/sbin/powershock-ethernet status; else printf 'MISSING\\n'; fi"
+    // --- Optional Hardware Ethernet Switch (bioshock's own: install.sh --with-ethernet) ---
+    // Shown only when /usr/local/sbin/bioshock-ethernet is installed.
+    readonly property string ethernetStatusCmd: "if [ -x /usr/local/sbin/bioshock-ethernet ]; then printf 'INSTALLED\\n'; /usr/local/sbin/bioshock-ethernet status; else printf 'MISSING\\n'; fi"
     property bool ethernetSwitchInstalled: false
     property bool ethernetActive: false
     property bool ethernetBusy: false
@@ -805,7 +805,7 @@ PlasmoidItem {
         const want = ethernetActive ? "off" : "on";
         ethernetBusy = true;
         ethernetActive = (want === "on");
-        const cmd = "systemctl start powershock-ethernet-" + want + ".service >/dev/null 2>&1; " + ethernetStatusCmd;
+        const cmd = "systemctl start bioshock-ethernet-" + want + ".service >/dev/null 2>&1; " + ethernetStatusCmd;
         ethernetRunner.disconnectSource(cmd);
         ethernetRunner.connectSource(cmd);
     }
@@ -824,7 +824,7 @@ PlasmoidItem {
 
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName);
-            const isAction = sourceName.indexOf("systemctl start powershock-ethernet-") !== -1;
+            const isAction = sourceName.indexOf("systemctl start bioshock-ethernet-") !== -1;
             if (isAction) {
                 root.ethernetBusy = false;
             }

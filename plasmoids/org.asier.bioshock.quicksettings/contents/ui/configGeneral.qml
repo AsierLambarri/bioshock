@@ -92,7 +92,7 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: ethCheck
-            text: "Ethernet hardware switch (when powershock-ethernet is installed)"
+            text: "Ethernet hardware switch (when installed with --with-ethernet)"
         }
 
         QQC2.CheckBox {

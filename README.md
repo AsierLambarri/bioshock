@@ -31,6 +31,9 @@ curl -fsSL https://raw.githubusercontent.com/AsierLambarri/bioshock/main/install
 # Install without external google-auth / gp-vpn applets
 curl -fsSL https://raw.githubusercontent.com/AsierLambarri/bioshock/main/install.sh | bash -s -- --skip-external
 
+# Also install the Ethernet hardware switch shown in Quick Settings (sudo; the chip must be on)
+bash ~/bioshock/install.sh --with-ethernet
+
 # Restore your previous KDE Plasma layout from the latest backup
 bash ~/bioshock/install.sh --restore
 ```
@@ -48,7 +51,7 @@ Left → Right:
 4. **`org.asier.bioshock.floatbar`** — Keeps the bar permanently floating with configurable wallpaper gaps & opacity while maximized windows clip cleanly above it (0px wide in normal use; editable in Panel Edit Mode)
 5. **Google Authenticator** (`org.asier.googleauthenticator`) — 2FA codes right on the bar (`19px` icon, `17 × 23.8` popup)
 6. **`org.asier.bioshock.clipboard`** — Compact Klipper history menu matched to Authenticator's `17 × 23.8` size, with all 5 KDE row actions on hover (Invoke Action, QR Code, Edit, Remove, Star + Starred filter)
-7. **`org.asier.bioshock.quicksettings`** — `Wi-Fi · Volume · Battery` (with Breeze green charging plug on bar, blue Wi-Fi indicator when GlobalProtect VPN is active, and **`Win+S`** global toggle) opening one unified KDE Breeze / Modern Xfce Quick Settings popup (`19` grid units fixed width) with an icon-only battery header (`XX% · Xh Xm left/full · X.XW`, using UPower + on-demand sysfs fallback), Volume / Brightness / Keyboard Backlight sliders, a compact 3-column mode row (**Clamshell** · **Do Not Disturb** · **Stay Awake** via native PowerDevil/ScreenSaver inhibition), and a 3×2 toggle grid (Wi-Fi, optional auto-detected `powershock-ethernet` compact orange/neutral switch alongside GlobalProtect VPN, Bluetooth, semantic-colored Power Mode [green Power Saver / neutral Balanced / orange Performance], Airplane Mode, Dark Mode)
+7. **`org.asier.bioshock.quicksettings`** — `Wi-Fi · Volume · Battery` (with Breeze green charging plug on bar, blue Wi-Fi indicator when GlobalProtect VPN is active, and **`Win+S`** global toggle) opening one unified KDE Breeze / Modern Xfce Quick Settings popup (`19` grid units fixed width) with an icon-only battery header (`XX% · Xh Xm left/full · X.XW`, using UPower + on-demand sysfs fallback), Volume / Brightness / Keyboard Backlight sliders, a compact 3-column mode row (**Clamshell** · **Do Not Disturb** · **Stay Awake** via native PowerDevil/ScreenSaver inhibition), and a 3×2 toggle grid (Wi-Fi, optional compact orange/neutral Ethernet hardware switch (`install.sh --with-ethernet`) alongside GlobalProtect VPN, Bluetooth, semantic-colored Power Mode [green Power Saver / neutral Balanced / orange Performance], Airplane Mode, Dark Mode)
 8. **`org.asier.bioshock.datetime`** — Unified Notifications + Calendar button (`Dec 22 16:44`, Do Not Disturb default) opening a 60/40 side-by-side Notifications + Calendar Breeze popup
 
 Every custom Bioshock Plasmoid includes a native KDE **Right-click → Configure...** GUI, and all script defaults live in [`bioshock.conf`](bioshock.conf) (override privately in an untracked `bioshock.local.conf`).
